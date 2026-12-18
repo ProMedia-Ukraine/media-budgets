@@ -1,0 +1,10 @@
+# Інструмент «Видатки місцевих бюджетів на медіа» (budgets.promedia.report) — статичний воркер.
+# Резервна адреса: promedia-budgets.<акаунт>.workers.dev
+name = "promedia-budgets"
+compatibility_date = "2026-12-01"
+workers_dev = true
+routes = [{ pattern = "budgets.promedia.report", custom_domain = true }]
+
+[assets]
+directory = "./widget"
+html_handling = "auto-trailing-slash"

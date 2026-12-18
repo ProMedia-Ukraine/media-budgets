@@ -1,0 +1,58 @@
+name: Оновлення даних і розгортання budgets.promedia.report
+
+on:
+  schedule:
+    # 25-го числа щомісяця о 06:17 UTC: на порталі вже є дані за попередній місяць
+    - cron: '17 6 25 * *'
+  workflow_dispatch:
+    inputs:
+      collect:
+        description: 'Зібрати свіжі дані з API (інакше лише розгорнути)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: promedia-budgets
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.event_name == 'schedule' || inputs.collect
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Кеш відповідей API
+        uses: actions/cache@v4
+        with:
+          path: collector/.cache
+          key: openbudget-${{ github.run_id }}
+          restore-keys: openbudget-
+      - name: Роки для збору
+        id: years
+        run: |
+          Y=$(date -u +%Y)
+          echo "list=$((Y-2)) $((Y-1)) $Y" >> "$GITHUB_OUTPUT"
+      - name: Зібрати дані
+        working-directory: collector
+        run: python collect.py --years ${{ steps.years.outputs.list }} --workers 8 --out ../widget/data/media.json
+      - name: Зберегти зміни
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add widget/data/media.json
+          if git diff --cached --quiet; then echo "Без змін"; exit 0; fi
+          git commit -m "Дані про видатки на медіа: $(date -u +%Y-%m-%d)"
+          git push origin HEAD:main
+
+  deploy:
+    needs: update
+    if: always() && (needs.update.result == 'success' || needs.update.result == 'skipped')
+    uses: ./.github/workflows/deploy.yml
+    secrets: inherit
