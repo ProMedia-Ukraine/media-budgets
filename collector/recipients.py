@@ -35,7 +35,19 @@ CATS = [
     ("communications", re.compile(r"(зв.язок|телекомун|інтернет|iнтернет|мобільн|мобiльн|ефірн|ефiрн|трансляц|мовлен|супутник)", re.I)),
     ("printing", re.compile(r"(друк|поліграф|полiграф|папір|папiр|розповсюдж|доставк|передплат|укрпошт)", re.I)),
 ]
-CAT_NAMES = {"salary": "Зарплата", "taxes": "Податки й внески з зарплати", "utilities": "Комунальні послуги",
+# Зрозумілі назви для відомих отримувачів (скорочення з казначейських даних)
+DISPLAY_NAMES = {
+    "40235671": "ДП «Мультимедійна платформа іномовлення України» (МПІУ: FreeДом, UATV; через нього фінансується телемарафон «Єдині новини»)",
+    "23152907": "АТ «НСТУ» (Суспільне Мовлення)",
+    "43220275": "Міністерство культури та стратегічних комунікацій (МКСК)",
+    "00013936": "Держкомтелерадіо",
+    "00063928": "Національна рада з питань телебачення і радіомовлення",
+    "00015332": "Укрінформ",
+    "21708430": "Телеканал «Рада»",
+    "13670848": "Газета «Голос України»",
+}
+CONTENT_RE = re.compile(r"(телерад|телекан|\bТРК\b|студі[яї]|новини|фільм|\bСЛМ\b|МИ-УКРАЇНА|продакшн|production|media|медіа|медiа)", re.I)
+CAT_NAMES = {"content": "Закупівля контенту в телеканалів і студій", "salary": "Зарплата", "taxes": "Податки й внески з зарплати", "utilities": "Комунальні послуги",
              "rent": "Оренда", "communications": "Зв'язок і трансляція", "printing": "Друк і розповсюдження",
              "other": "Інші витрати", "services": "Оплата медійних послуг органами влади"}
 BANK_RE = re.compile(r"(банк|ощадбанк|приватбанк|укргазбанк|укрсиббанк|райффайзен|\bАТ\b.*банк)", re.I)
@@ -145,6 +157,8 @@ def main():
                 cat = "salary"
             if cat == "other" and TAXREC_RE.search(rname):
                 cat = "taxes"
+            if cat == "other" and CONTENT_RE.search(rname):
+                cat = "content"
             if cat not in ("salary", "taxes") and rec != payer and not BANK_RE.search(rname):
                 cp_name = clean_name(rname)
                 if PERSON_RE.match(cp_name):
@@ -159,7 +173,7 @@ def main():
 
     out_orgs = []
     for e, o in orgs.items():
-        name = max(o["names"].items(), key=lambda kv: kv[1])[0]
+        name = DISPLAY_NAMES.get(e) or max(o["names"].items(), key=lambda kv: kv[1])[0]
         budgets = sorted(o["budgets"].items(), key=lambda kv: -kv[1])
         main_bc = budgets[0][0] if budgets else ""
         bi = budget_info.get(main_bc, {})
