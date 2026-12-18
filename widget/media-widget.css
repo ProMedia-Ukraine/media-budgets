@@ -96,3 +96,18 @@
 a.pmw-btn { text-decoration: none; display: inline-block; }
 .pmw-table tr.pmw-on td { background: var(--pmw-accent-soft); }
 .pmw-seg + .pmw-seg { margin-left: 0; }
+
+.pmw-bars { display: flex; flex-direction: column; gap: 6px; }
+.pmw-barrow { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 3fr) auto; gap: 12px; align-items: center; width: 100%; text-align: left; font: inherit; color: var(--pmw-fg); background: var(--pmw-bg); border: 1px solid var(--pmw-line); border-radius: 8px; padding: 10px 12px; cursor: pointer; }
+.pmw-barrow.on { border-color: var(--pmw-fg); box-shadow: inset 3px 0 0 var(--pmw-accent-soft); }
+.pmw-barrow:focus-visible { outline: 2px solid var(--pmw-accent); outline-offset: 2px; }
+.pmw-barlabel { display: flex; flex-direction: column; font-weight: 600; font-size: 14px; line-height: 1.3; }
+.pmw-barlabel small { font-weight: 400; font-size: 11px; color: var(--pmw-muted); }
+.pmw-bartrack { position: relative; height: 18px; }
+.pmw-bar-plan, .pmw-bar-fact { position: absolute; left: 0; top: 0; height: 100%; border-radius: 3px; }
+.pmw-bar-plan { background: var(--pmw-line); }
+.pmw-bar-fact { background: var(--pmw-accent); }
+.pmw-barval { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pmw-barval b { font-size: 15px; }
+.pmw-barval small { font-size: 11px; color: var(--pmw-muted); }
+@media (max-width: 640px) { .pmw-barrow { grid-template-columns: 1fr auto; } .pmw-bartrack { grid-column: 1 / -1; grid-row: 2; } }
