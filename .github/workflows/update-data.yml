@@ -98,7 +98,9 @@ jobs:
       - name: Кеш платежів Є-Data
         uses: actions/cache@v4
         with:
-          path: collector/.cache/edata
+          path: |
+            collector/.cache/edata
+            collector/.cache/coverage
           key: edata-${{ github.run_id }}
           restore-keys: edata-
       - name: Зібрати платежі (Є-Data, програми 8410 і 8420)
@@ -109,6 +111,7 @@ jobs:
           python recipients.py --raw ../edata-raw.json --media ../widget/data/media.json --out ../widget/data/recipients.new.json
           python edata.py --years $((Y-1)) $Y --workers 12 --kpk-from-state ../widget/data/state.json --out ../edata-state-raw.json
           python recipients.py --raw ../edata-state-raw.json --state ../widget/data/state.json --out ../widget/data/recipients-state.new.json
+          python coverage.py --years $((Y-1)) $Y --workers 12 --media ../widget/data/media.json --out ../widget/data/coverage.new.json
       - name: Перевірити (покриття видатків за звітами бюджетів)
         working-directory: collector
         run: |
@@ -118,6 +121,16 @@ jobs:
           python validate_recipients.py --state --new ../widget/data/recipients-state.new.json --old ../widget/data/recipients-state.json --media ../widget/data/state.json --report ../recipients-state-report.md
           code2=$?
           cat ../recipients-state-report.md >> ../recipients-report.md
+          python - <<'PY' >> ../recipients-report.md || code=1
+          import json, os, sys
+          new = json.load(open("../widget/data/coverage.new.json", encoding="utf-8"))
+          old = json.load(open("../widget/data/coverage.json", encoding="utf-8")) if os.path.exists("../widget/data/coverage.json") else None
+          y = str(int(max(new["years"])) - 1)
+          tot = lambda d: sum(r["years"].get(y, {}).get("total", 0) for r in d["recipients"])
+          print(f"\n## Оплата висвітлення\n- {y}: {tot(new) / 1e6:,.1f} млн грн, отримувачів {len(new['recipients'])}")
+          if old and tot(old) and tot(new) < 0.8 * tot(old):
+              print(f"- ❌ сума за {y} впала з {tot(old) / 1e6:,.1f} до {tot(new) / 1e6:,.1f} млн — збір щось пропустив"); sys.exit(1)
+          PY
           [ $code -eq 0 ] && code=$code2
           cat ../recipients-report.md >> "$GITHUB_STEP_SUMMARY"
           exit $code
@@ -125,9 +138,10 @@ jobs:
         run: |
           mv widget/data/recipients.new.json widget/data/recipients.json
           mv widget/data/recipients-state.new.json widget/data/recipients-state.json
+          mv widget/data/coverage.new.json widget/data/coverage.json
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add widget/data/recipients.json widget/data/recipients-state.json
+          git add widget/data/recipients.json widget/data/recipients-state.json widget/data/coverage.json
           if git diff --cached --quiet; then echo "Без змін"; exit 0; fi
           git commit -m "Отримувачі коштів (Є-Data): $(date -u +%Y-%m-%d) (перевірено)"
           git pull --rebase origin main

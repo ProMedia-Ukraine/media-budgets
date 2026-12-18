@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""
+Оплата висвітлення діяльності та реклами з місцевих бюджетів (поза програмами 8410/8420).
+
+Ради, виконкоми й управління платять медіа за «висвітлення діяльності», «розміщення інформації в ЗМІ»,
+публікації рішень, ефіри тощо зі своїх адміністративних програм (0150, 0160, 0180) за КЕКВ 2240/2210.
+У бюджетній звітності ці гроші злиті з іншими послугами, тому шукаємо їх у казначейських платежах Є-Data
+за текстом призначення.
+
+Етапи:
+  1. Для кожного дня й коду програми завантажуємо платежі, у кеш кладемо лише ті, де в призначенні є
+     хоч якісь «медійні» слова (широкий фільтр).
+  2. Строгий класифікатор відбирає справжні медійні платежі й відкидає хибні (правові бази, бланки, ПЗ).
+
+  python coverage.py --years 2025 2026 --out ../widget/data/coverage.json
+"""
+import argparse
+import json
+import os
+import re
+import sys
+import time
+import urllib.request
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import date, datetime, timedelta, timezone
+
+API = "https://api.spending.gov.ua/api/v2/api/transactions/"
+# Адміністративні програми рад і виконавчих органів (відомча частина + програма)
+KPKS = ["0110150", "0210150", "0110160", "0210160", "0110180", "0210180",
+        "0610160", "0710160", "0810160", "1010160", "1110160", "1210160", "1510160", "3710160", "3110160"]
+KEEP = ["id", "trans_date", "amount", "payer_edrpou", "payer_name", "recipt_edrpou", "recipt_name",
+        "payment_details", "kekv", "kpk", "budgetCode"]
+
+BROAD = re.compile(r"(висвітл|медіа|медiа|ЗМІ|ЗМI|засоб\w* масов|газет|телеба|телекан|радіо|радiо|ефір|ефiр|публікац|публiкац|"
+                   r"реклам|телеграм|telegram|інформаційн\w* послуг|iнформацiйн\w* послуг|розміщ|розмiщ|сюжет|відеорол|вiдеорол|ТРК|редакц)", re.I)
+STRONG = re.compile(r"(висвітл|висвiтл|засоб\w* масов|\bЗМІ\b|\bЗМI\b|\bмедіа\b|\bмедiа\b|ефір|ефiр|публікац|публiкац|"
+                    r"сюжет|відеорол|вiдеорол|телеграм|telegram|розміщ\w* (інформац|iнформац|матеріал|матерiал|оголош|реклам|статт)|"
+                    r"розмiщ\w* (iнформац|матерiал|оголош|реклам|статт)|реклам)", re.I)
+MEDIA_RECIP = re.compile(r"(газет|редакц|телерад|телекан|телеба|радіо|радiо|\bТРК\b|\bТРО\b|медіа|медiа|медиа|інформаційн\w* агенц|iнформацiйн\w* агенц|видавн|вісник|вiсник|новин)", re.I)
+EXCLUDE = re.compile(r"(ліга\s*закон|лiга\s*закон|ліга:закон|лiга:закон|програмн\w* (забезпеч|продукт)|бланк|ліценз|лiценз|"
+                     r"інформаційно-правов|iнформацiйно-правов|правов\w* систем|M\.E\.Doc|медок|бухгалтер|1С|інтернет[- ]?послуг|"
+                     r"доступ до мережі|зв.язку|телефон|охорон|сигналізац|супровід програм|оновлення програм|ЕЦП|КЕП|сертифікат|"
+                     r"передплат|підписк|пiдписк|медичн|медогляд|флюор|рекламн\w* (щит|конструкц|вивіск)|банер|стенд|табличк|"
+                     r"копіюв|копiюв|консультатив|навчан|курс|семінар|семiнар|тренінг|тренiнг|хостинг|домен|сервер|обслуговуван\w* (сайт|програм|комп))", re.I)
+GOV = re.compile(r"(рада|адміністрац|управлін|департамент|відділ|виконавч|комітет)", re.I)
+
+
+def is_media_payment(t):
+    d = t.get("payment_details") or ""
+    r = t.get("recipt_name") or ""
+    if EXCLUDE.search(d) or EXCLUDE.search(r):
+        return False
+    if str(t.get("kekv")) not in ("2240", "2210", "2282"):
+        return False
+    if GOV.search(r) and not MEDIA_RECIP.search(r):
+        return False
+    return bool(STRONG.search(d)) or (bool(MEDIA_RECIP.search(r)) and bool(re.search(r"(інформаційн|iнформацiйн)\w*\s+(послуг|продукц|матер)", d, re.I)))
+
+
+def http_json(url, tries=5):
+    last = None
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "ProMedia-media-budgets/1.0"})
+            with urllib.request.urlopen(req, timeout=240) as r:
+                return json.loads(r.read())
+        except Exception as e:  # noqa
+            last = e
+            time.sleep(3 * (i + 1))
+    raise RuntimeError(f"{url}: {last}")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--years", nargs="+", type=int, required=True)
+    ap.add_argument("--media", default="../widget/data/media.json")
+    ap.add_argument("--out", default="../widget/data/coverage.json")
+    ap.add_argument("--cache-dir", default=".cache/coverage")
+    ap.add_argument("--workers", type=int, default=12)
+    a = ap.parse_args()
+    os.makedirs(a.cache_dir, exist_ok=True)
+    today = date.today()
+    fresh_from = (today - timedelta(days=45)).isoformat()
+    jobs = []
+    for y in a.years:
+        d = date(y, 1, 1)
+        while d.year == y and d < today:
+            for k in KPKS:
+                jobs.append((k, d.isoformat()))
+            d += timedelta(days=1)
+    print(f"Запитів: {len(jobs)}", file=sys.stderr)
+
+    def work(k, day):
+        cache = os.path.join(a.cache_dir, f"{k}_{day}.json")
+        if os.path.exists(cache) and day < fresh_from:
+            return json.load(open(cache, encoding="utf-8"))
+        data = http_json(f"{API}?startdate={day}&enddate={day}&kpk={k}")
+        if isinstance(data, dict):
+            raise RuntimeError(f"{k} {day}: {data.get('errorMessage')}")
+        if data and not {"payment_details", "recipt_name", "kekv", "amount"} <= set(data[0]):
+            raise SystemExit("ЗУПИНКА: Є-Data змінила формат відповіді")
+        rows = [{f: x.get(f) for f in KEEP} for x in data if BROAD.search((x.get("payment_details") or "") + " " + (x.get("recipt_name") or ""))]
+        json.dump(rows, open(cache, "w", encoding="utf-8"), ensure_ascii=False)
+        return rows
+
+    rows, errors, done = [], [], 0
+    with ThreadPoolExecutor(a.workers) as ex:
+        futs = [ex.submit(work, k, d) for k, d in jobs]
+        for f in as_completed(futs):
+            done += 1
+            try:
+                rows.extend(f.result())
+            except Exception as e:  # noqa
+                errors.append(str(e))
+            if done % 1000 == 0:
+                print(f"  {done}/{len(jobs)}", file=sys.stderr)
+    if len(errors) > 0.02 * len(jobs):
+        print(f"Забагато помилок ({len(errors)}): {errors[:3]}", file=sys.stderr)
+        sys.exit(1)
+
+    seen, hits = set(), []
+    for t in rows:
+        if t["id"] in seen:
+            continue
+        seen.add(t["id"])
+        if is_media_payment(t):
+            hits.append(t)
+
+    media = json.load(open(a.media, encoding="utf-8"))
+    binfo = {b["code"]: b for b in media["budgets"]}
+    for c, name, region, kind in media.get("noSpend", []):
+        binfo[c] = {"code": c, "name": name, "region": region, "kind": kind}
+
+    def key(e, name):
+        e = (e or "").strip()
+        return e if e.strip("0").isdigit() else "name:" + re.sub(r"\s+", " ", name or "").strip()
+
+    recips, payers = {}, {}
+    for t in hits:
+        y, m, amt = t["trans_date"][:4], int(t["trans_date"][5:7]) - 1, float(t["amount"] or 0)
+        bc = t.get("budgetCode") or ""
+        b = binfo.get(bc, {})
+        rk = key(t["recipt_edrpou"], t["recipt_name"])
+        r = recips.setdefault(rk, {"key": rk, "name": re.sub(r"\s+", " ", t["recipt_name"] or "").strip(), "masked": rk.startswith("name:"),
+                                   "years": defaultdict(lambda: {"total": 0.0, "n": 0}), "payers": defaultdict(lambda: {"name": "", "budget": "", "amount": 0.0, "n": 0}),
+                                   "regions": defaultdict(float), "budgets": defaultdict(float), "examples": []})
+        r["years"][y]["total"] += amt; r["years"][y]["n"] += 1
+        pk = key(t["payer_edrpou"], t["payer_name"])
+        pp = r["payers"][pk]; pp["name"] = t["payer_name"]; pp["budget"] = bc; pp["amount"] += amt; pp["n"] += 1
+        r["regions"][b.get("region") or ""] += amt
+        r["budgets"][bc] += amt
+        if len(r["examples"]) < 3 and amt >= 1000:
+            r["examples"].append({"date": t["trans_date"][:10], "payer": t["payer_name"], "amount": amt,
+                                  "details": re.sub(r"^[0-9/;,\s]*\d{4};?\s*", "", (t["payment_details"] or ""))[:220]})
+        p = payers.setdefault(pk, {"key": pk, "name": t["payer_name"], "budget": bc, "budgetName": b.get("name"), "region": b.get("region"),
+                                   "years": defaultdict(lambda: {"total": 0.0, "n": 0})})
+        p["years"][y]["total"] += amt; p["years"][y]["n"] += 1
+
+    def fin_r(r):
+        reg = max(r["regions"].items(), key=lambda kv: kv[1])[0] if r["regions"] else ""
+        return {"key": r["key"], "name": r["name"], "masked": r["masked"], "region": reg,
+                "budgets": [b for b, _ in sorted(r["budgets"].items(), key=lambda kv: -kv[1])][:30],
+                "years": {y: {"total": round(v["total"], 2), "n": v["n"]} for y, v in r["years"].items()},
+                "payers": sorted([{"name": v["name"], "budget": v["budget"], "amount": round(v["amount"], 2), "n": v["n"]} for v in r["payers"].values()], key=lambda x: -x["amount"])[:15],
+                "examples": r["examples"]}
+
+    out = {
+        "source": "Є-Data (api.spending.gov.ua): платежі адміністративних програм місцевих бюджетів (0150, 0160, 0180), відібрані за текстом призначення",
+        "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "years": [str(y) for y in a.years],
+        "kpks": KPKS,
+        "scanned": len(seen),
+        "recipients": sorted((fin_r(r) for r in recips.values()), key=lambda r: -sum(v["total"] for v in r["years"].values())),
+        "payers": sorted(({**{k: v for k, v in p.items() if k != "years"}, "years": {y: {"total": round(v["total"], 2), "n": v["n"]} for y, v in p["years"].items()}} for p in payers.values()),
+                         key=lambda p: -sum(v["total"] for v in p["years"].values())),
+    }
+    json.dump(out, open(a.out, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+    print(f"Медійних платежів: {len(hits)} з {len(seen)} кандидатів; отримувачів {len(out['recipients'])}, платників {len(out['payers'])}", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

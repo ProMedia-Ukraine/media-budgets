@@ -111,3 +111,6 @@ a.pmw-btn { text-decoration: none; display: inline-block; }
 .pmw-barval b { font-size: 15px; }
 .pmw-barval small { font-size: 11px; color: var(--pmw-muted); }
 @media (max-width: 640px) { .pmw-barrow { grid-template-columns: 1fr auto; } .pmw-bartrack { grid-column: 1 / -1; grid-row: 2; } }
+
+.pmw-examples { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.pmw-examples div { color: var(--pmw-muted); }
