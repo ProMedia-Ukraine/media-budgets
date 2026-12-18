@@ -115,3 +115,10 @@ a.pmw-btn { text-decoration: none; display: inline-block; }
 
 .pmw-examples { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
 .pmw-examples div { color: var(--pmw-muted); }
+
+.pmw-payq { flex: 1 1 240px; font: inherit; font-size: 14px; padding: 8px 12px; border: 1px solid var(--pmw-line); border-radius: 999px; background: var(--pmw-bg); color: var(--pmw-fg); }
+.pmw-paysel { font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid var(--pmw-line); border-radius: 999px; background: var(--pmw-bg); color: var(--pmw-fg); }
+.pmw-paywrap { max-height: 520px; overflow-y: auto; }
+.pmw-paytable td:nth-child(2) { text-align: left; }
+.pmw-paytable td:first-child { white-space: nowrap; }
+.pmw-paytable td div { font-size: 12px; margin-top: 2px; }

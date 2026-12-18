@@ -108,9 +108,9 @@ jobs:
         run: |
           Y=$(date -u +%Y)
           python edata.py --years $((Y-1)) $Y --workers 6 --out ../edata-raw.json
-          python recipients.py --raw ../edata-raw.json --media ../widget/data/media.json --out ../widget/data/recipients.new.json
+          python recipients.py --raw ../edata-raw.json --media ../widget/data/media.json --out ../widget/data/recipients.new.json --details-dir ../widget/data/orgs
           python edata.py --years $((Y-1)) $Y --workers 12 --kpk-from-state ../widget/data/state.json --out ../edata-state-raw.json
-          python recipients.py --raw ../edata-state-raw.json --state ../widget/data/state.json --out ../widget/data/recipients-state.new.json
+          python recipients.py --raw ../edata-state-raw.json --state ../widget/data/state.json --out ../widget/data/recipients-state.new.json --details-dir ../widget/data/orgs
           python coverage.py --years $((Y-1)) $Y --workers 12 --media ../widget/data/media.json --out ../widget/data/coverage.new.json
       - name: Перевірити (покриття видатків за звітами бюджетів)
         working-directory: collector
@@ -141,7 +141,7 @@ jobs:
           mv widget/data/coverage.new.json widget/data/coverage.json
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add widget/data/recipients.json widget/data/recipients-state.json widget/data/coverage.json
+          git add widget/data/recipients.json widget/data/recipients-state.json widget/data/coverage.json widget/data/orgs
           if git diff --cached --quiet; then echo "Без змін"; exit 0; fi
           git commit -m "Отримувачі коштів (Є-Data): $(date -u +%Y-%m-%d) (перевірено)"
           git pull --rebase origin main

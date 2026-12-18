@@ -457,6 +457,30 @@
         el('div', { class: 'pmw-table-wrap' }, el('table', { class: 'pmw-table' }, el('tbody', null, o.payers.map((p) => el('tr', null, el('td', null, p.name), el('td', null, fmtMoney(p.amount)))))))));
       if (o.counterparties.length) orgBox.append(el('div', null, el('h3', null, 'Найбільші контрагенти (без зарплати й податків, усі роки)'),
         el('div', { class: 'pmw-table-wrap' }, el('table', { class: 'pmw-table' }, el('tbody', null, o.counterparties.map((c) => el('tr', null, el('td', null, c.name), el('td', null, fmtMoney(c.amount)), el('td', { class: 'pmw-muted' }, c.n + ' плат.'))))))));
+      if (o.detail) {
+        const payBox = el('div', { class: 'pmw-pay' }, el('p', { class: 'pmw-muted' }, 'Завантаження платежів…'));
+        orgBox.append(el('div', null, el('h3', null, 'Усі платежі (крім зарплати й податків)'), payBox));
+        const base = (root.dataset.data || 'data/media.json').replace(/media\.json(\?.*)?$/, '');
+        fetch(base + 'orgs/' + o.detail + '.json').then((r) => r.json()).then((d) => {
+          if (state.org !== o.edrpou) return;
+          let q = '', lim = 40, yr = '';
+          const inp = el('input', { type: 'search', class: 'pmw-payq', placeholder: 'Пошук за отримувачем або призначенням…', 'aria-label': 'Пошук платежів' });
+          const ysel = el('select', { class: 'pmw-paysel', 'aria-label': 'Рік' }, el('option', { value: '' }, 'Усі роки'), years.map((yy) => el('option', { value: yy }, yy)));
+          const tb = el('tbody'); const info = el('p', { class: 'pmw-note' }); const more = el('button', { class: 'pmw-btn' }, 'Показати ще');
+          const draw = () => {
+            const qq = q.toLowerCase();
+            const rows = d.payments.filter((p) => (!yr || p[0].startsWith(yr)) && (!qq || (p[1] + ' ' + p[5]).toLowerCase().includes(qq)));
+            tb.replaceChildren(...rows.slice(0, lim).map((p) => el('tr', null, el('td', null, new Date(p[0]).toLocaleDateString('uk-UA')), el('td', null, p[1], el('div', { class: 'pmw-muted' }, p[5])), el('td', null, fmtMoney(p[2])))));
+            info.textContent = 'Показано ' + Math.min(lim, rows.length) + ' з ' + rows.length + ' платежів на ' + fmtMoney(d3.sum(rows, (p) => p[2])) + (d.paymentsTotal > d.payments.length ? ' (у файлі останні ' + d.payments.length + ' з ' + d.paymentsTotal + ')' : '') + '. ПІБ у призначеннях приховано.';
+            more.hidden = rows.length <= lim;
+          };
+          inp.addEventListener('input', () => { q = inp.value.trim(); lim = 40; draw(); });
+          ysel.addEventListener('change', () => { yr = ysel.value; lim = 40; draw(); });
+          more.addEventListener('click', () => { lim += 100; draw(); });
+          payBox.replaceChildren(el('div', { class: 'pmw-controls' }, inp, ysel), el('div', { class: 'pmw-table-wrap pmw-paywrap' }, el('table', { class: 'pmw-table pmw-paytable' }, el('thead', null, el('tr', null, el('th', null, 'Дата'), el('th', null, 'Кому й за що'), el('th', null, 'Сума'))), tb)), info, more);
+          draw();
+        }).catch(() => payBox.replaceChildren(el('p', { class: 'pmw-muted' }, 'Не вдалося завантажити платежі.')));
+      }
       orgBox.append(el('p', { class: 'pmw-note' }, 'Зарплати видно лише загальним фондом оплати праці: банк отримує одну суму на всіх працівників, тому зарплату окремої людини з казначейських даних не видно. Платежі фізичним особам (не ФОП) показано без імен.'));
       if (!o.masked) orgBox.append(el('div', null, el('a', { class: 'pmw-btn', href: 'https://spending.gov.ua/new/', target: '_blank', rel: 'noopener', title: 'Введіть ЄДРПОУ ' + o.edrpou + ' у пошук транзакцій' }, 'Перевірити на spending.gov.ua (ЄДРПОУ ' + o.edrpou + ')'), ' ', el('button', { class: 'pmw-btn', onclick: () => { state.org = null; renderRecipients(); renderOrg(); } }, 'Закрити')));
       else orgBox.append(el('div', null, el('button', { class: 'pmw-btn', onclick: () => { state.org = null; renderRecipients(); renderOrg(); } }, 'Закрити')));

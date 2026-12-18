@@ -51,6 +51,8 @@ CAT_NAMES = {"content": "Закупівля контенту в телекана
              "rent": "Оренда", "communications": "Зв'язок і трансляція", "printing": "Друк і розповсюдження",
              "other": "Інші витрати", "services": "Оплата медійних послуг органами влади"}
 BANK_RE = re.compile(r"(банк|ощадбанк|приватбанк|укргазбанк|укрсиббанк|райффайзен|\bАТ\b.*банк)", re.I)
+# ПІБ у тексті призначення («Бекешев О.А», «Петренко І. І.») — маскуємо
+NAME_IN_TEXT = re.compile(r"[А-ЯІЇЄҐ][а-яіїєґ'’`]+\s+[А-ЯІЇЄҐ]\.\s?[А-ЯІЇЄҐ]\.?|[А-ЯІЇЄҐ]\.\s?[А-ЯІЇЄҐ]\.\s?[А-ЯІЇЄҐ][а-яіїєґ'’`]+")
 PERSON_RE = re.compile(r"^(?!ФОП|Ф\.?О\.?П\.?)[А-ЯІЇЄҐ][а-яіїєґ'’]+\s+[А-ЯІЇЄҐ]\.?\s*[А-ЯІЇЄҐ]\.?$")
 
 
@@ -99,6 +101,7 @@ def main():
     ap.add_argument("--raw", nargs="+", required=True)
     ap.add_argument("--media", default="../widget/data/media.json")
     ap.add_argument("--out", default="../widget/data/recipients.json")
+    ap.add_argument("--details-dir", help="куди записати детальні файли організацій (усі платежі, крім зарплати й податків)")
     ap.add_argument("--state", help="режим держбюджету: state.json (прив'язка до програм КПКВК замість місцевих бюджетів)")
     args = ap.parse_args()
 
@@ -169,6 +172,14 @@ def main():
                 cp = o["counterparties"][rec_key]; cp["name"] = cp_name; cp["amount"] += amt; cp["n"] += 1
         yd = o["years"][y]
         yd["total"] += amt; yd["cats"][cat] += amt; yd["monthly"][m] += amt
+        o.setdefault("kekv", defaultdict(float))[(y, str(t.get("kekv") or ""))] += amt
+        if cat not in ("salary", "taxes") and not BANK_RE.search(rname):
+            cp = clean_name(rname)
+            if PERSON_RE.match(cp) or not (t["recipt_edrpou"] or "").strip("0x").isdigit() and not cp.upper().startswith("ФОП"):
+                cp = "Фізична особа" if PERSON_RE.match(cp) else cp
+            det = re.sub(r"^[*0-9/;,\s]*(\d{7}[;,]\s*\d{4}[;,]?)?\s*", "", t.get("payment_details") or "")
+            det = NAME_IN_TEXT.sub("[ПІБ]", det)
+            o.setdefault("pay", []).append([t["trans_date"][:10], cp, round(amt, 2), str(t.get("kekv") or ""), CAT_NAMES.get(cat, cat), det[:200]])
         o["budgets"][bc] += amt
 
     out_orgs = []
@@ -195,6 +206,20 @@ def main():
             "atlas": [] if e.startswith("name:") else [{"id": a["id"], "name": a["name"], "url": ATLAS_MEDIA_URL.format(id=a["id"])} for a in atlas.get(e, [])][:5],
         })
     out_orgs.sort(key=lambda o: -sum(y["total"] for y in o["years"].values()))
+    if args.details_dir:
+        import os, hashlib
+        os.makedirs(args.details_dir, exist_ok=True)
+        for oo in out_orgs:
+            src = orgs.get(oo["edrpou"]) or {}
+            pays = sorted(src.get("pay", []), key=lambda p: (p[0]), reverse=True)[:1500]
+            kek = defaultdict(dict)
+            for (y, k), v in (src.get("kekv") or {}).items():
+                kek[y][k] = round(v, 2)
+            fid = hashlib.md5(oo["edrpou"].encode()).hexdigest()[:12] if oo["edrpou"].startswith("name:") else oo["edrpou"]
+            oo["detail"] = fid
+            with open(os.path.join(args.details_dir, fid + ".json"), "w", encoding="utf-8") as f:
+                json.dump({"edrpou": oo["edrpou"], "name": oo["name"], "kekv": kek, "payments": pays,
+                           "paymentsTotal": len(src.get("pay", []))}, f, ensure_ascii=False, separators=(",", ":"))
 
     # Звірка з «Відкритим бюджетом» по кожному бюджету
     check = []
