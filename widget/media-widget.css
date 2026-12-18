@@ -81,3 +81,16 @@
 .pmw details summary { cursor: pointer; font-weight: 600; font-size: 14px; }
 .pmw details p { margin-top: 8px; font-size: 13px; color: var(--pmw-muted); }
 .pmw-err { color: var(--pmw-down); }
+
+.pmw-reclist { display: flex; flex-direction: column; gap: 4px; }
+.pmw-recrow { position: relative; display: flex; justify-content: space-between; gap: 12px; align-items: center; width: 100%; text-align: left; font: inherit; color: var(--pmw-fg); background: var(--pmw-bg); border: 1px solid var(--pmw-line); border-radius: 8px; padding: 8px 12px; cursor: pointer; overflow: hidden; }
+.pmw-recrow.on { border-color: var(--pmw-fg); }
+.pmw-recrow:focus-visible { outline: 2px solid var(--pmw-accent); outline-offset: 2px; }
+.pmw-recname { position: relative; z-index: 1; display: flex; flex-direction: column; min-width: 0; font-weight: 600; font-size: 14px; }
+.pmw-recname small { font-weight: 400; color: var(--pmw-muted); font-size: 12px; }
+.pmw-recval { position: relative; z-index: 1; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; font-size: 14px; }
+.pmw-recbar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--pmw-accent); opacity: .6; }
+.pmw-org { display: flex; flex-direction: column; gap: 12px; }
+.pmw-org:empty { display: none; }
+.pmw-org a { color: var(--pmw-accent); }
+a.pmw-btn { text-decoration: none; display: inline-block; }

@@ -63,16 +63,21 @@
   function mount(root) {
     const dataUrl = root.dataset.data || 'data/media.json';
     const geoUrl = root.dataset.geo || 'data/ua-regions.geo.json';
+    const recUrl = root.dataset.recipients || dataUrl.replace(/media\.json(\?.*)?$/, 'recipients.json');
     root.classList.add('pmw');
     root.replaceChildren(el('p', { class: 'pmw-muted' }, 'Завантаження даних…'));
-    Promise.all([fetch(dataUrl).then((r) => r.json()), fetch(geoUrl).then((r) => r.json())])
-      .then(([data, geo]) => build(root, data, geo))
+    Promise.all([fetch(dataUrl).then((r) => r.json()), fetch(geoUrl).then((r) => r.json()),
+      fetch(recUrl).then((r) => (r.ok ? r.json() : null)).catch(() => null)])
+      .then(([data, geo, rec]) => build(root, data, geo, rec))
       .catch((e) => { root.replaceChildren(el('p', { class: 'pmw-err' }, 'Не вдалося завантажити дані віджета.')); console.error(e); });
   }
 
-  function build(root, data, geo) {
+  function build(root, data, geo, rec) {
     const years = data.years.slice().sort();
-    const state = { year: years[years.length - 1], region: null, budget: null };
+    const state = { year: years[years.length - 1], region: null, budget: null, org: null };
+    const orgs = rec ? rec.orgs : [];
+    const orgByE = new Map(orgs.map((o) => [o.edrpou, o]));
+    const CAT = rec ? rec.categories : {};
     const budgets = data.budgets;
     const stubs = (data.noSpend || []).map(([code, name, region, kind]) => ({ code, name, region, kind, years: {}, none: true }));
     const byCode = new Map(budgets.concat(stubs).map((b) => [b.code, b]));
@@ -113,6 +118,13 @@
       el('section', { class: 'pmw-card' }, rankTitle, rankNote, rankBox)
     ));
 
+    // хто отримує гроші
+    const recTitle = el('h3');
+    const recNote = el('p', { class: 'pmw-muted' });
+    const recBox = el('div', { class: 'pmw-rec' });
+    const orgBox = el('div', { class: 'pmw-org' });
+    if (rec) root.append(el('section', { class: 'pmw-card', id: 'pmw-recipients' }, recTitle, recNote, recBox, orgBox));
+
     // пошук
     const input = el('input', { type: 'search', placeholder: 'Знайдіть громаду, район або область…', 'aria-label': 'Пошук бюджету', autocomplete: 'off' });
     const sugg = el('ul', { class: 'pmw-suggest', role: 'listbox', hidden: '' });
@@ -130,6 +142,7 @@
     root.append(el('details', null, el('summary', null, 'Методологія'),
       el('p', null, 'Джерело: публічне API порталу «Відкритий бюджет» Міністерства фінансів (api.openbudget.gov.ua, метод localBudgetData: видатки за програмною класифікацією, щомісячно). Ураховано всі чинні місцеві бюджети: обласні, районні, бюджети територіальних громад і бюджет міста Києва; разом загальний і спеціальний фонди. Відібрано видатки за функціональною класифікацією 0830 «Медіа» (програми 8410 «Фінансова підтримка медіа», 8420 «Інші заходи у сфері медіа»).'),
       el('p', null, 'Перевірка: після кожного оновлення загальні суми за кожен місяць автоматично звіряються з незалежним джерелом — зведеним звітом Казначейства про виконання місцевих бюджетів (розбіжність понад 0,5% зупиняє оновлення). Також перевіряється узгодженість даних кожного бюджету та порівняння з попередньою версією: закриті роки не можуть непомітно змінитися.'),
+      el('p', null, 'Хто отримує гроші: казначейські платежі з порталу Є-Data (spending.gov.ua) за програмами 8410 і 8420 місцевих бюджетів. Якщо платить сам медійний заклад (комунальне медіа з казначейським рахунком), він показаний як отримувач фінансування, а його платежі розкладено на категорії за текстом призначення. Якщо платить орган влади (рада, адміністрація, департамент), отримувач показаний як надавач медійних послуг. Прив’язку до Атласу медіа зроблено за ЄДРПОУ. Зарплати окремих людей у казначейських даних не видно, лише загальний фонд оплати праці; платежі фізичним особам (не ФОП) показано без імен. За 2025 рік платежі Є-Data покривають 98% видатків за звітами бюджетів; найбільша прогалина — Донецька область (51%), де частина громад працює з релокації.'),
       el('p', null, 'Суми за область — це сума всіх місцевих бюджетів на її території. Поточний рік неповний, тому зміна рахується порівняно з тими самими місяцями попереднього року. Видатки на висвітлення діяльності, які розпорядники оплачують з власних адміністративних програм, сюди не входять. Даних щодо тимчасово окупованих АР Крим і Севастополя немає; дані Луганської області відсутні або неповні.')));
 
     // ---------- події пошуку ----------
@@ -167,7 +180,8 @@
       chipBox.replaceChildren();
       if (state.region) chipBox.append(el('span', { class: 'pmw-chip' }, state.region === 'м. Київ' ? 'м. Київ' : state.region + ' область',
         el('button', { 'aria-label': 'Скинути область', onclick: () => { state.region = null; render(); } }, '×')));
-      renderLead(); renderMap(); renderRank(); renderBudget(); renderMonths();
+      if (state.org && !scopeOrgs().some((o) => o.edrpou === state.org)) state.org = null;
+      renderLead(); renderMap(); renderRank(); renderBudget(); renderMonths(); if (rec) { renderRecipients(); renderOrg(); }
     }
 
     function renderLead() {
@@ -278,6 +292,71 @@
       if (!rows.length) rankBox.append(el('p', { class: 'pmw-muted' }, 'Видатків на медіа за цей період не знайдено.'));
       else rankBox.append(el('div', { class: 'pmw-table-wrap' }, tbl));
       if (hasPrev && L < 12) rankBox.append(el('p', { class: 'pmw-note' }, 'Зміна — порівняно з січнем–' + MONTHS_GEN[L - 1] + ' ' + prevY + ' року.'));
+    }
+
+    function orgTotal(o, y) { return (o.years[y] && o.years[y].total) || 0; }
+    function scopeOrgs() {
+      const b = state.budget;
+      return orgs.filter((o) => b ? o.budgets.includes(b) : (!state.region || o.region === state.region));
+    }
+    function renderRecipients() {
+      const y = state.year;
+      const list = scopeOrgs().filter((o) => orgTotal(o, y) > 0).sort((a, b) => orgTotal(b, y) - orgTotal(a, y));
+      const scopeName = state.budget ? shortName(byCode.get(state.budget).name) : state.region ? (state.region === 'м. Київ' ? 'м. Київ' : state.region + ' область') : 'Україна';
+      recTitle.textContent = 'Хто отримує гроші: ' + scopeName;
+      const L = lastMonth(y);
+      const upto = (o) => ((o.years[y] && o.years[y].monthly) || []).slice(0, L).reduce((x, v) => x + v, 0);
+      const sum = d3.sum(list, (o) => orgTotal(o, y));
+      const sumL = d3.sum(list, upto);
+      const bud = state.budget ? sumMonths((byCode.get(state.budget).years || {})[y]) : total(scoped(), y);
+      const edLast = d3.max(list, (o) => ((o.years[y] && o.years[y].monthly) || []).length) || 0;
+      const genDate = new Date(rec.generatedAt);
+      const isCur = Number(y) === genDate.getUTCFullYear();
+      const edPeriod = isCur ? y + ' рік, по ' + genDate.toLocaleDateString('uk-UA') : edLast >= 12 ? y + ' рік' : 'січень–' + MONTHS_GEN[Math.max(0, edLast - 1)] + ' ' + y;
+      let note = edPeriod + '. Казначейські платежі за програмами 8410 і 8420 (Є-Data): ' + fmtM(sum) + ' млн грн.';
+      if (bud > 0) note += ' Звірка зі звітами бюджетів за ' + periodLabel(y) + ': платежі покривають ' + Math.round(sumL / bud * 100) + '% видатків.';
+      if (edLast > L) note += ' Є-Data оновлюється щодня, тому тут уже є платежі за місяці, яких ще немає у звітах бюджетів.';
+      recNote.textContent = note + ' Натисніть на організацію, щоб побачити, на що пішли гроші.';
+      recBox.replaceChildren();
+      if (!list.length) { recBox.append(el('p', { class: 'pmw-muted' }, 'Платежів за цей період не знайдено.')); return; }
+      const max = orgTotal(list[0], y);
+      const ul = el('div', { class: 'pmw-reclist' });
+      list.slice(0, state.showAll ? 500 : 15).forEach((o) => {
+        const v = orgTotal(o, y);
+        const bar = el('i', { class: 'pmw-recbar' }); bar.style.width = Math.max(1, v / max * 100) + '%';
+        const row = el('button', { class: 'pmw-recrow' + (state.org === o.edrpou ? ' on' : ''), onclick: () => { state.org = state.org === o.edrpou ? null : o.edrpou; renderRecipients(); renderOrg(); orgBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } },
+          el('span', { class: 'pmw-recname' }, o.name, el('small', null, (o.role === 'media' ? 'отримувач фінансування' : 'надавач медійних послуг') + (o.region ? ' · ' + o.region : '') + (o.masked ? '' : ' · ЄДРПОУ ' + o.edrpou) + (o.atlas.length ? ' · в Атласі медіа' : ''))),
+          el('span', { class: 'pmw-recval' }, fmtMoney(v)), bar);
+        ul.append(row);
+      });
+      recBox.append(ul);
+      if (list.length > 15) recBox.append(el('button', { class: 'pmw-btn', onclick: () => { state.showAll = !state.showAll; renderRecipients(); } }, state.showAll ? 'Згорнути' : 'Показати всіх (' + list.length + ')'));
+    }
+    function renderOrg() {
+      orgBox.replaceChildren();
+      const o = state.org && orgByE.get(state.org);
+      if (!o) return;
+      const y = state.year;
+      orgBox.append(el('div', null, el('h3', null, o.name), el('p', { class: 'pmw-muted' }, (o.masked ? 'ФОП або фізична особа (код приховано Казначейством)' : 'ЄДРПОУ ' + o.edrpou) + (o.budgetName ? ' · ' + shortName(o.budgetName) : '') + (o.region ? ' · ' + o.region : ''))));
+      if (o.atlas.length) orgBox.append(el('p', null, 'В Атласі медіа: ', ...o.atlas.map((a, i) => [i ? ', ' : '', el('a', { href: a.url, target: '_blank', rel: 'noopener' }, a.name || a.id)]).flat()));
+      const k = el('div', { class: 'pmw-kpis' });
+      years.forEach((yy) => { if (o.years[yy]) { const n = o.years[yy].monthly.length; const gd = new Date(rec.generatedAt); k.append(el('div', { class: 'pmw-kpi' }, el('span', null, Number(yy) === gd.getUTCFullYear() ? yy + ', по ' + gd.toLocaleDateString('uk-UA') : n >= 12 ? yy + ' рік' : 'січень–' + MONTHS_GEN[n - 1] + ' ' + yy), el('b', null, fmtMoney(o.years[yy].total)))); } });
+      orgBox.append(k);
+      const yd = o.years[y];
+      if (yd) {
+        const cats = Object.entries(yd.cats).sort((a, b) => b[1] - a[1]);
+        const t = yd.total || 1;
+        const tbl = el('table', { class: 'pmw-table' }, el('thead', null, el('tr', null, el('th', null, (o.role === 'media' ? 'На що витрачено, ' : 'Отримано, ') + y), el('th', null, 'Сума'), el('th', null, 'Частка'))),
+          el('tbody', null, cats.map(([c, v]) => el('tr', null, el('td', null, CAT[c] || c), el('td', null, fmtMoney(v)), el('td', null, Math.round(v / t * 100) + '%')))));
+        orgBox.append(el('div', { class: 'pmw-table-wrap' }, tbl));
+      }
+      if (o.payers.length) orgBox.append(el('div', null, el('h3', null, 'Хто платив'),
+        el('div', { class: 'pmw-table-wrap' }, el('table', { class: 'pmw-table' }, el('tbody', null, o.payers.map((p) => el('tr', null, el('td', null, p.name), el('td', null, fmtMoney(p.amount)))))))));
+      if (o.counterparties.length) orgBox.append(el('div', null, el('h3', null, 'Найбільші контрагенти (без зарплати й податків, усі роки)'),
+        el('div', { class: 'pmw-table-wrap' }, el('table', { class: 'pmw-table' }, el('tbody', null, o.counterparties.map((c) => el('tr', null, el('td', null, c.name), el('td', null, fmtMoney(c.amount)), el('td', { class: 'pmw-muted' }, c.n + ' плат.'))))))));
+      orgBox.append(el('p', { class: 'pmw-note' }, 'Зарплати видно лише загальним фондом оплати праці: банк отримує одну суму на всіх працівників, тому зарплату окремої людини з казначейських даних не видно. Платежі фізичним особам (не ФОП) показано без імен.'));
+      if (!o.masked) orgBox.append(el('div', null, el('a', { class: 'pmw-btn', href: 'https://spending.gov.ua/new/', target: '_blank', rel: 'noopener', title: 'Введіть ЄДРПОУ ' + o.edrpou + ' у пошук транзакцій' }, 'Перевірити на spending.gov.ua (ЄДРПОУ ' + o.edrpou + ')'), ' ', el('button', { class: 'pmw-btn', onclick: () => { state.org = null; renderRecipients(); renderOrg(); } }, 'Закрити')));
+      else orgBox.append(el('div', null, el('button', { class: 'pmw-btn', onclick: () => { state.org = null; renderRecipients(); renderOrg(); } }, 'Закрити')));
     }
 
     function renderBudget() {

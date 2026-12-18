@@ -77,8 +77,62 @@ jobs:
           $( [ -f validation-report.md ] && cat validation-report.md || echo 'Збір даних завершився помилкою до перевірки (можливо, змінився формат API). Деталі — у журналі запуску.')"
           gh issue create --title "Оновлення даних зупинено: $(date -u +%Y-%m-%d)" --body "$body"
 
-  deploy:
+  recipients:
     needs: update
     if: always() && (needs.update.result == 'success' || needs.update.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Кеш платежів Є-Data
+        uses: actions/cache@v4
+        with:
+          path: collector/.cache/edata
+          key: edata-${{ github.run_id }}
+          restore-keys: edata-
+      - name: Зібрати платежі (Є-Data, програми 8410 і 8420)
+        working-directory: collector
+        run: |
+          Y=$(date -u +%Y)
+          python edata.py --years $((Y-1)) $Y --workers 6 --out ../edata-raw.json
+          python recipients.py --raw ../edata-raw.json --media ../widget/data/media.json --out ../widget/data/recipients.new.json
+      - name: Перевірити (покриття видатків за звітами бюджетів)
+        working-directory: collector
+        run: |
+          set +e
+          python validate_recipients.py --new ../widget/data/recipients.new.json --old ../widget/data/recipients.json --media ../widget/data/media.json --report ../recipients-report.md
+          code=$?
+          cat ../recipients-report.md >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+      - name: Опублікувати перевірені дані
+        run: |
+          mv widget/data/recipients.new.json widget/data/recipients.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add widget/data/recipients.json
+          if git diff --cached --quiet; then echo "Без змін"; exit 0; fi
+          git commit -m "Отримувачі коштів (Є-Data): $(date -u +%Y-%m-%d) (перевірено)"
+          git pull --rebase origin main
+          git push origin HEAD:main
+      - name: Повідомити про проблему
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          body="Оновлення даних «Хто отримує гроші» $(date -u +%Y-%m-%d) зупинено, на сайті лишилися попередні дані.
+
+          Запуск: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+          $( [ -f recipients-report.md ] && cat recipients-report.md || echo 'Збір платежів завершився помилкою до перевірки (можливо, змінився формат API Є-Data).')"
+          gh issue create --title "Оновлення отримувачів зупинено: $(date -u +%Y-%m-%d)" --body "$body"
+
+  deploy:
+    needs: [update, recipients]
+    if: always() && (needs.update.result == 'success' || needs.update.result == 'skipped' || needs.recipients.result == 'success')
     uses: ./.github/workflows/deploy.yml
     secrets: inherit

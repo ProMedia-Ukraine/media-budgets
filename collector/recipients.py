@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""
+Хто отримує гроші: зводить казначейські платежі Є-Data за програмами 8410/8420 в організації-отримувачі,
+категорії витрат і контрагентів, прив'язує до бюджетів (media.json) і до Атласу медіа ПроМедіа (за ЄДРПОУ).
+
+Логіка:
+  • Якщо платник — сам медійний заклад (комунальне медіа з казначейським рахунком), то це він витрачає
+    отримане фінансування: організація = платник, а платіж розкладаємо на категорії (зарплата, податки, …).
+  • Якщо платник — орган влади (рада, адміністрація, департамент, відділ), то він платить комусь за медійні
+    послуги (інформаційні послуги, публікації, ефір, моніторинг): організація = отримувач.
+
+Персональних даних не публікуємо: зарплати видно лише фондом оплати праці закладу (банк отримує суму на всіх),
+а платежі фізичним особам (не ФОП) не показуємо поіменно.
+
+Запуск:
+  python recipients.py --raw edata-raw.json --media ../widget/data/media.json --out ../widget/data/recipients.json
+"""
+import argparse
+import json
+import re
+import sys
+import urllib.request
+from collections import defaultdict
+from datetime import datetime, timezone
+
+ATLAS_REGISTRY = "https://atlas.promedia.report/data/registry.json"
+ATLAS_MEDIA_URL = "https://atlas.promedia.report/media/{id}"
+
+GOV_RE = re.compile(r"(рада|адміністрац|адмiнiстрац|управлін|управлiн|департамент|відділ|вiддiл|виконавч|комітет|комiтет|\bОВА\b|\bРДА\b|\bОДА\b|\bВА\b|міністерств)", re.I)
+CATS = [
+    ("salary", re.compile(r"(заробіт|заробiт|зарпл|з/п|аванс|відпускн|вiдпускн|лікарнян|лiкарнян|грошов\w* винагород)", re.I)),
+    ("taxes", re.compile(r"(пдфо|податок|податку|військов|вiйськов|єсв|єдин\w* соц|внес|збір|збiр|^\*;101)", re.I)),
+    ("utilities", re.compile(r"(електро|теплоен|тепло|водопост|водовiд|водовід|газ|комунал|вивіз|вивiз|смітт|смiтт)", re.I)),
+    ("rent", re.compile(r"(оренд)", re.I)),
+    ("communications", re.compile(r"(зв.язок|телекомун|інтернет|iнтернет|мобільн|мобiльн|ефірн|ефiрн|трансляц|мовлен|супутник)", re.I)),
+    ("printing", re.compile(r"(друк|поліграф|полiграф|папір|папiр|розповсюдж|доставк|передплат|укрпошт)", re.I)),
+]
+CAT_NAMES = {"salary": "Зарплата", "taxes": "Податки й внески з зарплати", "utilities": "Комунальні послуги",
+             "rent": "Оренда", "communications": "Зв'язок і трансляція", "printing": "Друк і розповсюдження",
+             "other": "Інші витрати", "services": "Оплата медійних послуг органами влади"}
+BANK_RE = re.compile(r"(банк|ощадбанк|приватбанк|укргазбанк|укрсиббанк|райффайзен|\bАТ\b.*банк)", re.I)
+PERSON_RE = re.compile(r"^(?!ФОП|Ф\.?О\.?П\.?)[А-ЯІЇЄҐ][а-яіїєґ'’]+\s+[А-ЯІЇЄҐ]\.?\s*[А-ЯІЇЄҐ]\.?$")
+
+
+def category(details: str) -> str:
+    d = details or ""
+    for key, rx in CATS:
+        if rx.search(d):
+            return key
+    return "other"
+
+
+MEDIA_RE = re.compile(r"(телерад|телеба|радіо|радiо|редакц|газет|\bТРК\b|\bТРО\b|\bТРА\b|медіа|медiа|мовлен|телест|телекомпан|інформагентств|iнформагентств|видавн)", re.I)
+TAXREC_RE = re.compile(r"(^ГУК\b|^ГУК |казначейств|\bДПС\b|податков|пенсійн|пенсiйн|\bУДКСУ\b)", re.I)
+
+
+def is_gov(name: str) -> bool:
+    n = name or ""
+    return bool(GOV_RE.search(n)) and not MEDIA_RE.search(n)
+
+
+def clean_name(n: str) -> str:
+    return re.sub(r"\s+", " ", (n or "").replace("``", '"').replace("`", "'")).strip()
+
+
+def load_atlas():
+    try:
+        req = urllib.request.Request(ATLAS_REGISTRY, headers={"User-Agent": "ProMedia-media-budgets/1.0"})
+        with urllib.request.urlopen(req, timeout=180) as r:
+            reg = json.loads(r.read())
+    except Exception as e:  # noqa
+        print(f"Атлас недоступний: {e}", file=sys.stderr)
+        return {}
+    ent = {k: v for k, v in reg.get("entities", {}).items() if v.get("basis") == "code" and v.get("code")}
+    by_code = defaultdict(list)
+    for m in reg.get("media", []):
+        for eid in m.get("entities", []):
+            e = ent.get(eid)
+            if e:
+                by_code[e["code"].zfill(8)].append({"id": m["id"], "name": (m.get("names") or [""])[0]})
+    return by_code
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--raw", nargs="+", required=True)
+    ap.add_argument("--media", default="../widget/data/media.json")
+    ap.add_argument("--out", default="../widget/data/recipients.json")
+    args = ap.parse_args()
+
+    tx = []
+    for p in args.raw:
+        tx += json.load(open(p, encoding="utf-8"))["transactions"]
+    seen, uniq = set(), []
+    for t in tx:
+        if t["id"] not in seen:
+            seen.add(t["id"]); uniq.append(t)
+    tx = uniq
+    media = json.load(open(args.media, encoding="utf-8"))
+    budget_info = {b["code"]: b for b in media["budgets"]}
+    for c, name, region, kind in media.get("noSpend", []):
+        budget_info[c] = {"code": c, "name": name, "region": region, "kind": kind}
+    atlas = load_atlas()
+
+    orgs = {}
+    def org(edrpou, name):
+        if not edrpou.strip("0").isdigit():  # Казначейство маскує код ФОП/фізосіб — групуємо за назвою
+            edrpou = "name:" + clean_name(name)
+        o = orgs.get(edrpou)
+        if not o:
+            o = orgs[edrpou] = {"edrpou": edrpou, "names": defaultdict(int), "role": defaultdict(int),
+                                "budgets": defaultdict(float), "years": defaultdict(lambda: {"total": 0.0, "cats": defaultdict(float), "monthly": [0.0] * 12}),
+                                "counterparties": defaultdict(lambda: {"name": "", "amount": 0.0, "n": 0}),
+                                "payers": defaultdict(lambda: {"name": "", "amount": 0.0})}
+        o["names"][clean_name(name)] += 1
+        return o
+
+    budget_check = defaultdict(float)  # (budgetCode, year) -> сума платежів
+    for t in tx:
+        amt = float(t["amount"] or 0)
+        y = t["trans_date"][:4]
+        m = int(t["trans_date"][5:7]) - 1
+        bc = t.get("budgetCode") or ""
+        budget_check[(bc, y)] += amt
+        payer, pname = (t["payer_edrpou"] or "").zfill(8), t["payer_name"] or ""
+        rec, rname = (t["recipt_edrpou"] or "").zfill(8), t["recipt_name"] or ""
+        if is_gov(pname) and rec and rec != payer and not TAXREC_RE.search(rname):
+            o = org(rec, rname)
+            o["role"]["service"] += amt
+            cat = "services"
+            pp = o["payers"][payer]; pp["name"] = clean_name(pname); pp["amount"] += amt
+        else:
+            o = org(payer, pname)
+            o["role"]["media"] += amt
+            cat = category(t.get("payment_details"))
+            if cat == "other" and BANK_RE.search(rname) and re.search(r"(заробіт|заробiт|зарпл)", t.get("payment_details") or "", re.I):
+                cat = "salary"
+            if cat == "other" and TAXREC_RE.search(rname):
+                cat = "taxes"
+            if cat not in ("salary", "taxes") and rec != payer and not BANK_RE.search(rname):
+                cp_name = clean_name(rname)
+                if PERSON_RE.match(cp_name):
+                    cp_name = "Фізична особа"
+                    rec_key = "person"
+                else:
+                    rec_key = rec
+                cp = o["counterparties"][rec_key]; cp["name"] = cp_name; cp["amount"] += amt; cp["n"] += 1
+        yd = o["years"][y]
+        yd["total"] += amt; yd["cats"][cat] += amt; yd["monthly"][m] += amt
+        o["budgets"][bc] += amt
+
+    out_orgs = []
+    for e, o in orgs.items():
+        name = max(o["names"].items(), key=lambda kv: kv[1])[0]
+        budgets = sorted(o["budgets"].items(), key=lambda kv: -kv[1])
+        main_bc = budgets[0][0] if budgets else ""
+        bi = budget_info.get(main_bc, {})
+        years = {}
+        for y, yd in o["years"].items():
+            last = max([i for i, v in enumerate(yd["monthly"]) if abs(v) > 0.005] or [0]) + 1
+            years[y] = {"total": round(yd["total"], 2), "cats": {k: round(v, 2) for k, v in yd["cats"].items() if abs(v) >= 0.01},
+                        "monthly": [round(v, 2) for v in yd["monthly"][:last]]}
+        cps = sorted(o["counterparties"].values(), key=lambda c: -c["amount"])[:12]
+        payers = sorted(o["payers"].values(), key=lambda c: -c["amount"])[:8]
+        out_orgs.append({
+            "edrpou": e, "name": name, "masked": e.startswith("name:"),
+            "role": "media" if o["role"]["media"] >= o["role"]["service"] else "service",
+            "region": bi.get("region"), "budget": main_bc, "budgetName": bi.get("name"),
+            "budgets": [b for b, _ in budgets[:5]],
+            "years": years,
+            "counterparties": [{"name": c["name"], "amount": round(c["amount"], 2), "n": c["n"]} for c in cps if c["amount"] > 0],
+            "payers": [{"name": p["name"], "amount": round(p["amount"], 2)} for p in payers],
+            "atlas": [] if e.startswith("name:") else [{"id": a["id"], "name": a["name"], "url": ATLAS_MEDIA_URL.format(id=a["id"])} for a in atlas.get(e, [])][:5],
+        })
+    out_orgs.sort(key=lambda o: -sum(y["total"] for y in o["years"].values()))
+
+    # Звірка з «Відкритим бюджетом» по кожному бюджету
+    check = []
+    for b in media["budgets"]:
+        for y, s in b["years"].items():
+            ob = sum(s["monthly"])
+            ed = budget_check.get((b["code"], y), 0.0)
+            if ob or ed:
+                check.append({"budget": b["code"], "year": y, "openbudget": round(ob, 2), "edata": round(ed, 2)})
+
+    payload = {
+        "source": "Є-Data (api.spending.gov.ua), казначейські платежі за програмами 8410 і 8420; Атлас медіа ПроМедіа",
+        "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "categories": CAT_NAMES,
+        "orgs": out_orgs,
+        "check": check,
+    }
+    with open(args.out, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
+    print(f"Організацій: {len(out_orgs)}, з Атласу: {sum(1 for o in out_orgs if o['atlas'])}", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

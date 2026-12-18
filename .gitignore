@@ -2,3 +2,6 @@ collector/.cache/
 __pycache__/
 validation-report.md
 widget/data/media.new.json
+edata-raw.json
+recipients-report.md
+widget/data/recipients.new.json
