@@ -22,6 +22,7 @@
   gap: 20px;
 }
 .pmw * { box-sizing: border-box; }
+.pmw [hidden] { display: none !important; }
 .pmw h2 { font-size: 26px; line-height: 1.2; margin: 0; font-weight: 700; }
 .pmw h3 { font-size: 17px; margin: 0; font-weight: 600; }
 .pmw p { margin: 0; }
