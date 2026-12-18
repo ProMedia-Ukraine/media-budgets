@@ -30,6 +30,15 @@ from datetime import datetime, timezone
 
 API = "https://api.openbudget.gov.ua"
 FK_MEDIA = "0830"
+# Колонки, без яких дані не можна правильно прочитати. Якщо портал змінить формат відповіді,
+# збір зупиниться з помилкою, а не мовчки запише нулі.
+REQUIRED_DATA_COLS = {"REP_PERIOD", "FUND_TYP", "COD_BUDGET", "COD_CONS_MB_PK", "COD_CONS_MB_FK",
+                      "COD_CONS_EK", "ZAT_AMT", "FAKT_AMT"}
+REQUIRED_BUDG_FIELDS = {"codebudg", "namebudg", "codeRegion", "signBudg", "details", "beginDate", "endDate"}
+
+
+class SchemaError(RuntimeError):
+    """Портал змінив структуру даних."""
 # Коди регіонів у кодах бюджетів (перші дві цифри)
 REGIONS = {
     "02": "Вінницька", "03": "Волинська", "04": "Дніпропетровська", "05": "Донецька",
@@ -72,6 +81,11 @@ def load_budgets(cache_path: str | None = None) -> list[dict]:
         raw = json.loads(http_get(f"{API}/items/BUDG", timeout=600).decode("utf-8"))
         if cache_path:
             json.dump(raw, open(cache_path, "w", encoding="utf-8"), ensure_ascii=False)
+    if not isinstance(raw, list) or not raw:
+        raise SchemaError("Довідник BUDG порожній або не є списком")
+    missing = REQUIRED_BUDG_FIELDS - set(raw[0].keys())
+    if missing:
+        raise SchemaError(f"У довіднику BUDG немає полів {sorted(missing)}: формат API змінився")
     latest = {}
     for x in sorted(raw, key=lambda x: x.get("beginDate") or ""):
         if x.get("details") != 1:
@@ -98,7 +112,13 @@ def fetch_media_rows(code: str, year: int) -> list[dict]:
            f"&classificationType=PROGRAM&period=MONTH&year={year}")
     text = http_get(url).decode("utf-8", errors="replace")
     rows = []
-    for r in csv.DictReader(io.StringIO(text), delimiter=";"):
+    reader = csv.DictReader(io.StringIO(text), delimiter=";")
+    header = set(reader.fieldnames or [])
+    if text.strip() and not (REQUIRED_DATA_COLS <= header):
+        raise SchemaError(f"Бюджет {code}, {year}: у відповіді немає колонок {sorted(REQUIRED_DATA_COLS - header)} — формат API змінився")
+    for r in reader:
+        if not r.get("REP_PERIOD") or not r["REP_PERIOD"][:2].isdigit():
+            raise SchemaError(f"Бюджет {code}, {year}: незрозумілий період {r.get('REP_PERIOD')!r}")
         if r.get("COD_CONS_MB_FK") != FK_MEDIA or r.get("FUND_TYP") != "T":
             continue
         rows.append(r)
@@ -197,6 +217,10 @@ def main():
                 s = summarize(rows)
                 if s:
                     results[code][str(year)] = s
+            except SchemaError as e:
+                print(f"ЗУПИНКА: {e}", file=sys.stderr)
+                ex.shutdown(cancel_futures=True)
+                sys.exit(2)
             except Exception as e:  # noqa
                 errors.append(str(e))
             if done % 200 == 0:

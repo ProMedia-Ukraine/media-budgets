@@ -1,2 +1,4 @@
 collector/.cache/
 __pycache__/
+validation-report.md
+widget/data/media.new.json

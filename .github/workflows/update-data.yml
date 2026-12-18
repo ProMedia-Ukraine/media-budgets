@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 concurrency:
   group: promedia-budgets
@@ -42,15 +43,39 @@ jobs:
           echo "list=$((Y-2)) $((Y-1)) $Y" >> "$GITHUB_OUTPUT"
       - name: Зібрати дані
         working-directory: collector
-        run: python collect.py --years ${{ steps.years.outputs.list }} --workers 8 --out ../widget/data/media.json
-      - name: Зберегти зміни
+        run: python collect.py --years ${{ steps.years.outputs.list }} --workers 8 --out ../widget/data/media.new.json
+
+      - name: Перевірити дані (узгодженість, порівняння з попередньою версією, звірка з Казначейством)
+        id: validate
+        working-directory: collector
         run: |
+          set +e
+          python validate.py --new ../widget/data/media.new.json --old ../widget/data/media.json --report ../validation-report.md
+          code=$?
+          cat ../validation-report.md >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+
+      - name: Опублікувати перевірені дані
+        run: |
+          mv widget/data/media.new.json widget/data/media.json
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add widget/data/media.json
           if git diff --cached --quiet; then echo "Без змін"; exit 0; fi
-          git commit -m "Дані про видатки на медіа: $(date -u +%Y-%m-%d)"
+          git commit -m "Дані про видатки на медіа: $(date -u +%Y-%m-%d) (перевірено)"
           git push origin HEAD:main
+
+      - name: Повідомити про проблему
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          body="Оновлення даних $(date -u +%Y-%m-%d) зупинено, на сайті лишилися попередні дані.
+
+          Запуск: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+          $( [ -f validation-report.md ] && cat validation-report.md || echo 'Збір даних завершився помилкою до перевірки (можливо, змінився формат API). Деталі — у журналі запуску.')"
+          gh issue create --title "Оновлення даних зупинено: $(date -u +%Y-%m-%d)" --body "$body"
 
   deploy:
     needs: update
