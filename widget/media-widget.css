@@ -94,3 +94,5 @@
 .pmw-org:empty { display: none; }
 .pmw-org a { color: var(--pmw-accent); }
 a.pmw-btn { text-decoration: none; display: inline-block; }
+.pmw-table tr.pmw-on td { background: var(--pmw-accent-soft); }
+.pmw-seg + .pmw-seg { margin-left: 0; }

@@ -77,7 +77,8 @@ def load_atlas():
         for eid in m.get("entities", []):
             e = ent.get(eid)
             if e:
-                by_code[e["code"].zfill(8)].append({"id": m["id"], "name": (m.get("names") or [""])[0]})
+                nm = re.split(r",| та графічн| частково| на фоні", (m.get("names") or [""])[0])[0].strip()
+                by_code[e["code"].zfill(8)].append({"id": m["id"], "name": nm})
     return by_code
 
 
@@ -86,6 +87,7 @@ def main():
     ap.add_argument("--raw", nargs="+", required=True)
     ap.add_argument("--media", default="../widget/data/media.json")
     ap.add_argument("--out", default="../widget/data/recipients.json")
+    ap.add_argument("--state", help="режим держбюджету: state.json (прив'язка до програм КПКВК замість місцевих бюджетів)")
     args = ap.parse_args()
 
     tx = []
@@ -96,10 +98,16 @@ def main():
         if t["id"] not in seen:
             seen.add(t["id"]); uniq.append(t)
     tx = uniq
-    media = json.load(open(args.media, encoding="utf-8"))
-    budget_info = {b["code"]: b for b in media["budgets"]}
-    for c, name, region, kind in media.get("noSpend", []):
-        budget_info[c] = {"code": c, "name": name, "region": region, "kind": kind}
+    if args.state:
+        st = json.load(open(args.state, encoding="utf-8"))
+        budget_info = {p["code"]: {"code": p["code"], "name": p["name"], "region": "Державний бюджет",
+                                   "years": {y: {"monthly": v["monthly"]} for y, v in p["years"].items()}} for p in st["programs"]}
+        media = {"budgets": list(budget_info.values())}
+    else:
+        media = json.load(open(args.media, encoding="utf-8"))
+        budget_info = {b["code"]: b for b in media["budgets"]}
+        for c, name, region, kind in media.get("noSpend", []):
+            budget_info[c] = {"code": c, "name": name, "region": region, "kind": kind}
     atlas = load_atlas()
 
     orgs = {}
@@ -120,11 +128,11 @@ def main():
         amt = float(t["amount"] or 0)
         y = t["trans_date"][:4]
         m = int(t["trans_date"][5:7]) - 1
-        bc = t.get("budgetCode") or ""
+        bc = (t.get("kpk") if args.state else t.get("budgetCode")) or ""
         budget_check[(bc, y)] += amt
         payer, pname = (t["payer_edrpou"] or "").zfill(8), t["payer_name"] or ""
         rec, rname = (t["recipt_edrpou"] or "").zfill(8), t["recipt_name"] or ""
-        if is_gov(pname) and rec and rec != payer and not TAXREC_RE.search(rname):
+        if is_gov(pname) and rec and rec != payer and not TAXREC_RE.search(rname) and not BANK_RE.search(rname):
             o = org(rec, rname)
             o["role"]["service"] += amt
             cat = "services"

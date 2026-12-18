@@ -25,10 +25,15 @@ def main():
     ap.add_argument("--old")
     ap.add_argument("--media", required=True)
     ap.add_argument("--report", default="recipients-report.md")
+    ap.add_argument("--state", action="store_true", help="--media вказує на state.json (держбюджет)")
     a = ap.parse_args()
     new = json.load(open(a.new, encoding="utf-8"))
     media = json.load(open(a.media, encoding="utf-8"))
-    old = json.load(open(a.old, encoding="utf-8")) if a.old else None
+    if a.state:
+        media = {"lastMonth": media["lastMonth"],
+                 "budgets": [{"code": p["code"], "region": "Державний бюджет", "years": {y: {"monthly": v["monthly"]} for y, v in p["years"].items()}} for p in media["programs"]]}
+    import os
+    old = json.load(open(a.old, encoding="utf-8")) if a.old and os.path.exists(a.old) else None
     errors, warnings, info = [], [], []
 
     last = {y: int(m) for y, m in media["lastMonth"].items()}

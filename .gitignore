@@ -5,3 +5,6 @@ widget/data/media.new.json
 edata-raw.json
 recipients-report.md
 widget/data/recipients.new.json
+edata-state-raw.json
+recipients-state-report.md
+widget/data/recipients-state.new.json

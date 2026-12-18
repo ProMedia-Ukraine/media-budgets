@@ -55,12 +55,18 @@ jobs:
           cat ../validation-report.md >> "$GITHUB_STEP_SUMMARY"
           exit $code
 
+      - name: Держбюджет на медіа (програми КПКВК, звірка з рядком 0830)
+        working-directory: collector
+        run: |
+          Y=$(date -u +%Y)
+          python state.py --years $((Y-2)) $((Y-1)) $Y --out ../widget/data/state.json
+
       - name: Опублікувати перевірені дані
         run: |
           mv widget/data/media.new.json widget/data/media.json
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add widget/data/media.json
+          git add widget/data/media.json widget/data/state.json
           if git diff --cached --quiet; then echo "Без змін"; exit 0; fi
           git commit -m "Дані про видатки на медіа: $(date -u +%Y-%m-%d) (перевірено)"
           git push origin HEAD:main
@@ -101,20 +107,27 @@ jobs:
           Y=$(date -u +%Y)
           python edata.py --years $((Y-1)) $Y --workers 6 --out ../edata-raw.json
           python recipients.py --raw ../edata-raw.json --media ../widget/data/media.json --out ../widget/data/recipients.new.json
+          python edata.py --years $((Y-1)) $Y --workers 12 --kpk-from-state ../widget/data/state.json --out ../edata-state-raw.json
+          python recipients.py --raw ../edata-state-raw.json --state ../widget/data/state.json --out ../widget/data/recipients-state.new.json
       - name: Перевірити (покриття видатків за звітами бюджетів)
         working-directory: collector
         run: |
           set +e
           python validate_recipients.py --new ../widget/data/recipients.new.json --old ../widget/data/recipients.json --media ../widget/data/media.json --report ../recipients-report.md
           code=$?
+          python validate_recipients.py --state --new ../widget/data/recipients-state.new.json --old ../widget/data/recipients-state.json --media ../widget/data/state.json --report ../recipients-state-report.md
+          code2=$?
+          cat ../recipients-state-report.md >> ../recipients-report.md
+          [ $code -eq 0 ] && code=$code2
           cat ../recipients-report.md >> "$GITHUB_STEP_SUMMARY"
           exit $code
       - name: Опублікувати перевірені дані
         run: |
           mv widget/data/recipients.new.json widget/data/recipients.json
+          mv widget/data/recipients-state.new.json widget/data/recipients-state.json
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add widget/data/recipients.json
+          git add widget/data/recipients.json widget/data/recipients-state.json
           if git diff --cached --quiet; then echo "Без змін"; exit 0; fi
           git commit -m "Отримувачі коштів (Є-Data): $(date -u +%Y-%m-%d) (перевірено)"
           git pull --rebase origin main

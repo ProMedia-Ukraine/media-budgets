@@ -64,26 +64,36 @@
     const dataUrl = root.dataset.data || 'data/media.json';
     const geoUrl = root.dataset.geo || 'data/ua-regions.geo.json';
     const recUrl = root.dataset.recipients || dataUrl.replace(/media\.json(\?.*)?$/, 'recipients.json');
+    const stUrl = dataUrl.replace(/media\.json(\?.*)?$/, 'state.json');
+    const recStUrl = dataUrl.replace(/media\.json(\?.*)?$/, 'recipients-state.json');
+    const opt = (u) => fetch(u).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     root.classList.add('pmw');
     root.replaceChildren(el('p', { class: 'pmw-muted' }, 'Завантаження даних…'));
     Promise.all([fetch(dataUrl).then((r) => r.json()), fetch(geoUrl).then((r) => r.json()),
-      fetch(recUrl).then((r) => (r.ok ? r.json() : null)).catch(() => null)])
-      .then(([data, geo, rec]) => build(root, data, geo, rec))
+      opt(recUrl), opt(stUrl), opt(recStUrl)])
+      .then(([data, geo, rec, st, recSt]) => build(root, data, geo, rec, st, recSt))
       .catch((e) => { root.replaceChildren(el('p', { class: 'pmw-err' }, 'Не вдалося завантажити дані віджета.')); console.error(e); });
   }
 
-  function build(root, data, geo, rec) {
+  function build(root, data, geo, recLocal, st, recSt) {
     const years = data.years.slice().sort();
-    const state = { year: years[years.length - 1], region: null, budget: null, org: null };
-    const orgs = rec ? rec.orgs : [];
-    const orgByE = new Map(orgs.map((o) => [o.edrpou, o]));
-    const CAT = rec ? rec.categories : {};
+    const state = { year: years[years.length - 1], region: null, budget: null, org: null, level: 'local' };
+    let rec = recLocal, orgs = rec ? rec.orgs : [], orgByE = new Map(orgs.map((o) => [o.edrpou, o]));
+    const CAT = (recLocal || recSt || {}).categories || {};
+    const isState = () => state.level === 'state';
+    const programs = st ? st.programs : [];
+    const progByCode = new Map(programs.map((p) => [p.code, p]));
+    function setLevel(lv) {
+      state.level = lv; state.region = null; state.budget = null; state.org = null; state.showAll = false;
+      rec = lv === 'state' ? recSt : recLocal; orgs = rec ? rec.orgs : []; orgByE = new Map(orgs.map((o) => [o.edrpou, o]));
+      render();
+    }
     const budgets = data.budgets;
     const stubs = (data.noSpend || []).map(([code, name, region, kind]) => ({ code, name, region, kind, years: {}, none: true }));
     const byCode = new Map(budgets.concat(stubs).map((b) => [b.code, b]));
     const regionNames = Array.from(new Set(budgets.map((b) => b.region))).sort((a, b) => a.localeCompare(b, 'uk'));
 
-    const lastMonth = (y) => Number(data.lastMonth[y] || 12);
+    const lastMonth = (y) => Number(((isState() ? st : data).lastMonth || {})[y] || 12);
     const periodLabel = (y) => lastMonth(y) >= 12 ? y + ' рік' : 'січень–' + MONTHS_GEN[lastMonth(y) - 1] + ' ' + y;
     const scoped = () => budgets.filter((b) => !state.region || b.region === state.region);
     const total = (list, y, upto) => list.reduce((a, b) => a + sumMonths(b.years[y], upto), 0);
@@ -99,13 +109,16 @@
     const yearSeg = el('div', { class: 'pmw-seg', role: 'group', 'aria-label': 'Рік' },
       years.map((y) => el('button', { 'data-year': y, onclick: () => { state.year = y; render(); } }, lastMonth(y) >= 12 ? y : y + ' (січ–' + MONTHS[lastMonth(y) - 1] + ')')));
     const chipBox = el('span');
+    const levelSeg = el('div', { class: 'pmw-seg', role: 'group', 'aria-label': 'Бюджет' },
+      el('button', { 'data-level': 'local', onclick: () => setLevel('local') }, 'Місцеві бюджети'),
+      st ? el('button', { 'data-level': 'state', onclick: () => setLevel('state') }, 'Державний бюджет') : null);
     const dlBtn = el('button', { class: 'pmw-btn', onclick: downloadCsv }, 'Завантажити CSV');
     root.append(
       el('div', null,
         el('h2', null, 'Скільки місцеві бюджети витрачають на медіа'),
         el('p', { class: 'pmw-muted' }, 'Видатки за функціональною класифікацією 0830 «Медіа», фактичне виконання. Дані порталу «Відкритий бюджет», оновлено ' + new Date(data.generatedAt).toLocaleDateString('uk-UA') + '.' + (data.verification ? ' Підсумки звірено зі зведеним звітом Казначейства про виконання місцевих бюджетів.' : ''))),
       lead,
-      el('div', { class: 'pmw-controls' }, yearSeg, chipBox, dlBtn)
+      el('div', { class: 'pmw-controls' }, levelSeg, yearSeg, chipBox, dlBtn)
     );
 
     const mapBox = el('div', { class: 'pmw-chart pmw-map' });
@@ -113,26 +126,34 @@
     const rankTitle = el('h3');
     const rankNote = el('p', { class: 'pmw-muted' });
     const rankBox = el('div', { class: 'pmw-chart pmw-rank' });
-    root.append(el('div', { class: 'pmw-grid' },
+    const stTitle = el('h3');
+    const stNote = el('p', { class: 'pmw-muted' });
+    const stBox = el('div', { class: 'pmw-table-wrap' });
+    const stCard = el('section', { class: 'pmw-card', hidden: '' }, stTitle, stNote, stBox);
+    root.append(stCard);
+    const localGrid = el('div', { class: 'pmw-grid' },
       el('section', { class: 'pmw-card' }, el('h3', null, 'Карта: видатки за областями, млн грн'), el('p', { class: 'pmw-muted' }, 'Натисніть на область, щоб побачити її громади. Київ позначено кружком.'), mapBox, legend),
       el('section', { class: 'pmw-card' }, rankTitle, rankNote, rankBox)
-    ));
+    );
+    root.append(localGrid);
 
     // хто отримує гроші
     const recTitle = el('h3');
     const recNote = el('p', { class: 'pmw-muted' });
     const recBox = el('div', { class: 'pmw-rec' });
     const orgBox = el('div', { class: 'pmw-org' });
-    if (rec) root.append(el('section', { class: 'pmw-card', id: 'pmw-recipients' }, recTitle, recNote, recBox, orgBox));
+    const recCard = el('section', { class: 'pmw-card', id: 'pmw-recipients' }, recTitle, recNote, recBox, orgBox);
+    if (recLocal || recSt) root.append(recCard);
 
     // пошук
     const input = el('input', { type: 'search', placeholder: 'Знайдіть громаду, район або область…', 'aria-label': 'Пошук бюджету', autocomplete: 'off' });
     const sugg = el('ul', { class: 'pmw-suggest', role: 'listbox', hidden: '' });
     const budgetBox = el('div', { class: 'pmw-budget' });
-    root.append(el('section', { class: 'pmw-card' },
+    const searchCard = el('section', { class: 'pmw-card' },
       el('h3', null, 'Пошук громади'),
       el('div', { class: 'pmw-search' }, input, sugg),
-      budgetBox));
+      budgetBox);
+    root.append(searchCard);
 
     const monthsTitle = el('h3');
     const monthsBox = el('div', { class: 'pmw-chart pmw-months' });
@@ -142,6 +163,7 @@
     root.append(el('details', null, el('summary', null, 'Методологія'),
       el('p', null, 'Джерело: публічне API порталу «Відкритий бюджет» Міністерства фінансів (api.openbudget.gov.ua, метод localBudgetData: видатки за програмною класифікацією, щомісячно). Ураховано всі чинні місцеві бюджети: обласні, районні, бюджети територіальних громад і бюджет міста Києва; разом загальний і спеціальний фонди. Відібрано видатки за функціональною класифікацією 0830 «Медіа» (програми 8410 «Фінансова підтримка медіа», 8420 «Інші заходи у сфері медіа»).'),
       el('p', null, 'Перевірка: після кожного оновлення загальні суми за кожен місяць автоматично звіряються з незалежним джерелом — зведеним звітом Казначейства про виконання місцевих бюджетів (розбіжність понад 0,5% зупиняє оновлення). Також перевіряється узгодженість даних кожного бюджету та порівняння з попередньою версією: закриті роки не можуть непомітно змінитися.'),
+      el('p', null, 'Державний бюджет: виконання за бюджетними програмами (КПКВК) зі зведеного звіту Казначейства (api.openbudget.gov.ua, generalData), відібрано програми з функціональною класифікацією 0830 «Медіа» за довідником програмної класифікації. Сума програм щоразу звіряється з рядком 0830 держбюджету. Отримувачів видно з казначейських платежів Є-Data за цими програмами.'),
       el('p', null, 'Хто отримує гроші: казначейські платежі з порталу Є-Data (spending.gov.ua) за програмами 8410 і 8420 місцевих бюджетів. Якщо платить сам медійний заклад (комунальне медіа з казначейським рахунком), він показаний як отримувач фінансування, а його платежі розкладено на категорії за текстом призначення. Якщо платить орган влади (рада, адміністрація, департамент), отримувач показаний як надавач медійних послуг. Прив’язку до Атласу медіа зроблено за ЄДРПОУ. Зарплати окремих людей у казначейських даних не видно, лише загальний фонд оплати праці; платежі фізичним особам (не ФОП) показано без імен. За 2025 рік платежі Є-Data покривають 98% видатків за звітами бюджетів; найбільша прогалина — Донецька область (51%), де частина громад працює з релокації.'),
       el('p', null, 'Суми за область — це сума всіх місцевих бюджетів на її території. Поточний рік неповний, тому зміна рахується порівняно з тими самими місяцями попереднього року. Видатки на висвітлення діяльності, які розпорядники оплачують з власних адміністративних програм, сюди не входять. Даних щодо тимчасово окупованих АР Крим і Севастополя немає; дані Луганської області відсутні або неповні.')));
 
@@ -176,12 +198,59 @@
 
     // ---------- рендер ----------
     function render() {
-      yearSeg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.year === state.year)));
+      yearSeg.querySelectorAll('button').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b.dataset.year === state.year));
+        const y = b.dataset.year; b.textContent = lastMonth(y) >= 12 ? y : y + ' (січ–' + MONTHS[lastMonth(y) - 1] + ')';
+      });
+      levelSeg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.level === state.level)));
+      localGrid.hidden = isState(); searchCard.hidden = isState(); stCard.hidden = !isState();
+      recCard.hidden = !rec;
       chipBox.replaceChildren();
+      if (isState() && state.budget) chipBox.append(el('span', { class: 'pmw-chip' }, 'Програма ' + state.budget,
+        el('button', { 'aria-label': 'Скинути програму', onclick: () => { state.budget = null; render(); } }, '×')));
+      if (isState()) {
+        if (state.org && !scopeOrgs().some((o) => o.edrpou === state.org)) state.org = null;
+        renderStateLead(); renderState(); renderMonths(); if (rec) { renderRecipients(); renderOrg(); }
+        return;
+      }
       if (state.region) chipBox.append(el('span', { class: 'pmw-chip' }, state.region === 'м. Київ' ? 'м. Київ' : state.region + ' область',
         el('button', { 'aria-label': 'Скинути область', onclick: () => { state.region = null; render(); } }, '×')));
       if (state.org && !scopeOrgs().some((o) => o.edrpou === state.org)) state.org = null;
       renderLead(); renderMap(); renderRank(); renderBudget(); renderMonths(); if (rec) { renderRecipients(); renderOrg(); }
+    }
+
+    const progFact = (p, y, upto) => sumMonths(p.years[y], upto);
+    function renderStateLead() {
+      const y = state.year, L = lastMonth(y), prevY = String(Number(y) - 1);
+      const list = state.budget ? [progByCode.get(state.budget)] : programs;
+      const cur = d3.sum(list, (p) => progFact(p, y));
+      lead.replaceChildren('За ' + periodLabel(y) + ' державний бюджет витратив на медіа ', el('b', null, fmtM(cur) + ' млн грн'), '.');
+      const prev = d3.sum(list, (p) => progFact(p, prevY, L));
+      if (prev > 0) { const ch = (cur / prev - 1) * 100; lead.append(' Це ', el('b', { class: ch >= 0 ? 'pmw-up' : 'pmw-down' }, fmtPct(ch)), ' порівняно з ' + (L >= 12 ? prevY + ' роком' : 'тими самими місяцями ' + prevY + ' року') + ' (' + fmtM(prev) + ' млн).'); }
+      if (!state.budget) {
+        const loc = total(budgets, y, Math.min(L, Number(data.lastMonth[y] || 12)));
+        if (loc > 0 && Number(data.lastMonth[y] || 0) === L) lead.append(' Це в ', el('b', null, (cur / loc).toLocaleString('uk-UA', { maximumFractionDigits: 1 }) + ' раза'), ' більше, ніж усі місцеві бюджети разом (' + fmtM(loc) + ' млн).');
+      }
+    }
+    function renderState() {
+      const y = state.year, L = lastMonth(y), prevY = String(Number(y) - 1);
+      stTitle.textContent = 'Програми державного бюджету на медіа, млн грн';
+      stNote.textContent = periodLabel(y) + '. Бюджетні програми з функціональною класифікацією 0830 «Медіа». Натисніть на програму, щоб побачити, хто отримує гроші.' + (st.verification && st.verification.length ? ' Сума програм звірена з рядком 0830 держбюджету у зведеному звіті Казначейства.' : '');
+      const rows = programs.map((p) => ({ p, v: progFact(p, y), prev: progFact(p, prevY, L), plan: (p.years[y] || {}).plan || 0 })).filter((r) => r.v || r.plan).sort((a, b) => b.v - a.v);
+      const tbl = el('table', { class: 'pmw-table' },
+        el('thead', null, el('tr', null, el('th', null, 'Програма'), el('th', null, 'Факт'), el('th', null, 'План на рік'), el('th', null, 'Зміна'))),
+        el('tbody', null, rows.map((r) => {
+          const ch = r.prev > 0 ? (r.v / r.prev - 1) * 100 : null;
+          const tr = el('tr', { class: 'pmw-click' + (state.budget === r.p.code ? ' pmw-on' : ''), tabindex: '0' },
+            el('td', null, el('b', null, r.p.code + ' '), r.p.name),
+            el('td', null, fmtM(r.v)), el('td', null, r.plan ? fmtM(r.plan) : '—'),
+            el('td', { class: ch == null ? '' : ch >= 0 ? 'pmw-up' : 'pmw-down' }, ch == null ? 'нова' : fmtPct(ch)));
+          const go = () => { state.budget = state.budget === r.p.code ? null : r.p.code; state.org = null; render(); };
+          tr.addEventListener('click', go); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+          return tr;
+        })));
+      stBox.replaceChildren(tbl);
+      if (L < 12) stBox.append(el('p', { class: 'pmw-note' }, 'Зміна — порівняно з січнем–' + MONTHS_GEN[L - 1] + ' ' + prevY + ' року. Коди програм у 2026 році змінилися після реорганізації міністерства, тому частина програм позначена як нові.'));
     }
 
     function renderLead() {
@@ -297,23 +366,24 @@
     function orgTotal(o, y) { return (o.years[y] && o.years[y].total) || 0; }
     function scopeOrgs() {
       const b = state.budget;
+      if (isState()) return orgs.filter((o) => !b || o.budgets.includes(b));
       return orgs.filter((o) => b ? o.budgets.includes(b) : (!state.region || o.region === state.region));
     }
     function renderRecipients() {
       const y = state.year;
       const list = scopeOrgs().filter((o) => orgTotal(o, y) > 0).sort((a, b) => orgTotal(b, y) - orgTotal(a, y));
-      const scopeName = state.budget ? shortName(byCode.get(state.budget).name) : state.region ? (state.region === 'м. Київ' ? 'м. Київ' : state.region + ' область') : 'Україна';
+      const scopeName = isState() ? (state.budget ? 'програма ' + state.budget : 'державний бюджет') : state.budget ? shortName(byCode.get(state.budget).name) : state.region ? (state.region === 'м. Київ' ? 'м. Київ' : state.region + ' область') : 'Україна';
       recTitle.textContent = 'Хто отримує гроші: ' + scopeName;
       const L = lastMonth(y);
       const upto = (o) => ((o.years[y] && o.years[y].monthly) || []).slice(0, L).reduce((x, v) => x + v, 0);
       const sum = d3.sum(list, (o) => orgTotal(o, y));
       const sumL = d3.sum(list, upto);
-      const bud = state.budget ? sumMonths((byCode.get(state.budget).years || {})[y]) : total(scoped(), y);
+      const bud = isState() ? d3.sum(state.budget ? [progByCode.get(state.budget)] : programs, (p) => progFact(p, y)) : state.budget ? sumMonths((byCode.get(state.budget).years || {})[y]) : total(scoped(), y);
       const edLast = d3.max(list, (o) => ((o.years[y] && o.years[y].monthly) || []).length) || 0;
       const genDate = new Date(rec.generatedAt);
       const isCur = Number(y) === genDate.getUTCFullYear();
       const edPeriod = isCur ? y + ' рік, по ' + genDate.toLocaleDateString('uk-UA') : edLast >= 12 ? y + ' рік' : 'січень–' + MONTHS_GEN[Math.max(0, edLast - 1)] + ' ' + y;
-      let note = edPeriod + '. Казначейські платежі за програмами 8410 і 8420 (Є-Data): ' + fmtM(sum) + ' млн грн.';
+      let note = edPeriod + (isState() ? '. Казначейські платежі за програмами держбюджету на медіа (Є-Data): ' : '. Казначейські платежі за програмами 8410 і 8420 (Є-Data): ') + fmtM(sum) + ' млн грн.';
       if (bud > 0) note += ' Звірка зі звітами бюджетів за ' + periodLabel(y) + ': платежі покривають ' + Math.round(sumL / bud * 100) + '% видатків.';
       if (edLast > L) note += ' Є-Data оновлюється щодня, тому тут уже є платежі за місяці, яких ще немає у звітах бюджетів.';
       recNote.textContent = note + ' Натисніть на організацію, щоб побачити, на що пішли гроші.';
@@ -325,7 +395,7 @@
         const v = orgTotal(o, y);
         const bar = el('i', { class: 'pmw-recbar' }); bar.style.width = Math.max(1, v / max * 100) + '%';
         const row = el('button', { class: 'pmw-recrow' + (state.org === o.edrpou ? ' on' : ''), onclick: () => { state.org = state.org === o.edrpou ? null : o.edrpou; renderRecipients(); renderOrg(); orgBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } },
-          el('span', { class: 'pmw-recname' }, o.name, el('small', null, (o.role === 'media' ? 'отримувач фінансування' : 'надавач медійних послуг') + (o.region ? ' · ' + o.region : '') + (o.masked ? '' : ' · ЄДРПОУ ' + o.edrpou) + (o.atlas.length ? ' · в Атласі медіа' : ''))),
+          el('span', { class: 'pmw-recname' }, o.name, el('small', null, (o.role === 'media' ? 'отримувач фінансування' : 'надавач медійних послуг') + (isState() ? ' · програма ' + o.budget : o.region ? ' · ' + o.region : '') + (o.masked ? '' : ' · ЄДРПОУ ' + o.edrpou) + (o.atlas.length ? ' · в Атласі медіа' : ''))),
           el('span', { class: 'pmw-recval' }, fmtMoney(v)), bar);
         ul.append(row);
       });
@@ -394,9 +464,16 @@
     }
 
     function renderMonths() {
-      const b = state.budget && byCode.get(state.budget);
-      const list = b ? [b] : scoped();
-      monthsTitle.textContent = 'Динаміка по місяцях: ' + (b ? shortName(b.name) : state.region ? (state.region === 'м. Київ' ? 'м. Київ' : state.region + ' область') : 'усі місцеві бюджети');
+      let b, list;
+      if (isState()) {
+        b = state.budget && progByCode.get(state.budget);
+        list = b ? [b] : programs;
+        monthsTitle.textContent = 'Динаміка по місяцях: ' + (b ? 'програма ' + b.code : 'державний бюджет');
+      } else {
+        b = state.budget && byCode.get(state.budget);
+        list = b ? [b] : scoped();
+        monthsTitle.textContent = 'Динаміка по місяцях: ' + (b ? shortName(b.name) : state.region ? (state.region === 'м. Київ' ? 'м. Київ' : state.region + ' область') : 'усі місцеві бюджети');
+      }
       const series = years.map((y) => {
         const arr = new Array(lastMonth(y)).fill(0);
         list.forEach((x) => { const yd = x.years[y]; if (yd) yd.monthly.forEach((v, i) => { if (i < arr.length) arr[i] += v; }); });
@@ -431,6 +508,14 @@
     }
 
     function downloadCsv() {
+      if (isState()) {
+        const lines = [['kpk', 'name'].concat(years.flatMap((y) => ['fact_' + y, 'plan_' + y])).join(';')];
+        programs.forEach((p) => lines.push([p.code, '"' + p.name.replace(/"/g, '""') + '"'].concat(years.flatMap((y) => [Math.round(progFact(p, y)), Math.round((p.years[y] || {}).plan || 0)])).join(';')));
+        const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'media-vydatky-derzhbiudzhet.csv';
+        document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        return;
+      }
       const head = ['code', 'name', 'region', 'kind'];
       years.forEach((y) => head.push('fact_' + y, 'plan_' + y, 'p8410_' + y, 'p8420_' + y));
       const lines = [head.join(';')];
@@ -446,7 +531,7 @@
     }
 
     let rw = root.clientWidth;
-    new ResizeObserver(() => { if (Math.abs(root.clientWidth - rw) > 20) { rw = root.clientWidth; renderMap(); renderMonths(); } }).observe(root);
+    new ResizeObserver(() => { if (Math.abs(root.clientWidth - rw) > 20) { rw = root.clientWidth; if (!isState()) renderMap(); renderMonths(); } }).observe(root);
     render();
   }
 

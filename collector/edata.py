@@ -60,16 +60,29 @@ def main():
     ap.add_argument("--out", default="../widget/data/edata-raw.json")
     ap.add_argument("--cache-dir", default=".cache/edata")
     ap.add_argument("--workers", type=int, default=5)
+    ap.add_argument("--kpk", nargs="*", help="повні коди КПКВК замість місцевих 8410/8420 (для держбюджету)")
+    ap.add_argument("--kpk-from-state", help="взяти коди програм із state.json")
     args = ap.parse_args()
     os.makedirs(args.cache_dir, exist_ok=True)
 
     today = date.today()
     kpks = [d + p for d in DEPTS for p in PROGRAMS]
+    per_year = None
+    if args.kpk_from_state:
+        progs = json.load(open(args.kpk_from_state, encoding="utf-8"))["programs"]
+        kpks = [p["code"] for p in progs]
+        # лише програми, що мали видатки в цьому році (коди держпрограм змінюються між роками)
+        per_year = {y: [p["code"] for p in progs if str(y) in p["years"] and p["years"][str(y)]["fact"]] for y in args.years}
+        cur = max(args.years)
+        if str(cur - 1) in {k for p in progs for k in p["years"]}:
+            per_year[cur] = sorted(set(per_year.get(cur, [])) | set(per_year.get(cur - 1, [])) if not per_year.get(cur) else per_year[cur])
+    elif args.kpk:
+        kpks = args.kpk
     jobs = []
     for y in args.years:
         d = date(y, 1, 1)
         while d.year == y and d < today:
-            for k in kpks:
+            for k in (per_year.get(y, kpks) if per_year else kpks):
                 jobs.append((k, d.isoformat()))
             d += timedelta(days=1)
     print(f"Запитів: {len(jobs)} (кодів програм {len(kpks)})", file=sys.stderr)
@@ -107,7 +120,7 @@ def main():
         seen.add(r["id"])
         uniq.append(r)
     out = {
-        "source": "api.spending.gov.ua — transactions, КПКВКМБ ***8410 / ***8420",
+        "source": "api.spending.gov.ua — transactions",
         "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "years": [str(y) for y in args.years],
         "kpks": kpks,
