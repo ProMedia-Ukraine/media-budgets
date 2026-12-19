@@ -135,6 +135,15 @@ def main():
         m["results"]["qa"] = {k: qa.get(k) for k in ("generatedAt", "problems")}
         if qa.get("recheck"):
             m["results"]["qa"]["recheck"] = {k: qa["recheck"].get(k) for k in ("checked", "ok", "retried")}
+    import factcheck_sample as FS, factcheck_compare as FC
+    fc = {"n": sum(FS.TYPES.values()), "types": len(FS.TYPES), "minConfirmed": FC.MIN_CONFIRMED,
+          "maxUnverifiable": FC.MAX_UNVERIFIABLE, "minMediaFit": FC.MIN_MEDIA_FIT, "result": None}
+    rp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "qa", "factcheck", "result.json")
+    if os.path.exists(rp):
+        r = json.load(open(rp, encoding="utf-8"))
+        fc["result"] = {k: r.get(k) for k in ("seed", "n", "answered", "confirmedShare", "unverifiableShare", "mediaFitShare", "passed", "model")}
+        fc["result"]["critical"] = len(r.get("critical", []))
+    m["factcheck"] = fc
     json.dump(m, open(a.out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print(f"methodology.json: {len(json.dumps(m))} байт; правил: {len(m['rules']['patterns'])}; CPV: {sum(len(v['cpv']) for v in m['rules']['prozorroGroups'].values())}")
 
