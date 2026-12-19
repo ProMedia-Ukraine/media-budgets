@@ -174,6 +174,34 @@ def gold(path):
     return {"items": len(items), "confirmed": all(it.get("confirmed") for it in items), "precision": prec, "recall": rec, "accuracy": (tp + tn) / len(items) if items else None, "wrong": wrong[:30]}
 
 
+def regression(path):
+    if not os.path.exists(path):
+        return None
+    from recipients import is_gov  # noqa
+    from state_coverage import classify  # noqa
+    cases = json.load(open(path, encoding="utf-8"))
+    failed = []
+    for c in cases.get("is_gov", []):
+        if bool(is_gov(c["name"])) != c["expect"]:
+            failed.append(f"орган влади? «{c['name']}» → {not c['expect']}")
+    for c in cases.get("state_classify", []):
+        got = classify({"payment_details": c["details"], "recipt_name": c["recipient"], "kekv": c["kekv"]}, {}) is not None
+        if got != c["expect"]:
+            failed.append(f"медійний? «{c['details'][:60]}» → {got} ({c.get('why', '')})")
+    return {"cases": len(cases.get("is_gov", [])) + len(cases.get("state_classify", [])), "failed": failed}
+
+
+def review_list(D, n=30):
+    """Найбільші організації, роль яких не підтверджена Атласом медіа: на ручний перегляд перед публікацією."""
+    r = ld(f"{D}/recipients.json")
+    if not r:
+        return []
+    out = [{"name": o["name"], "edrpou": o["edrpou"], "role": o["role"], "region": o.get("region"),
+            "total": round(sum(v["total"] for v in o["years"].values()), 2)}
+           for o in r["orgs"] if not o.get("atlas")]
+    return sorted(out, key=lambda x: -x["total"])[:n]
+
+
 def sources(D):
     s = {}
     m = ld(f"{D}/media.json")
@@ -242,6 +270,12 @@ def main():
         out["gold"] = g
         if g["precision"] is not None and g["precision"] < a.min_precision:
             bad.append(f"еталонна вибірка: точність {g['precision']:.1%} нижче {a.min_precision:.0%}")
+    rg = regression("qa/regression.json")
+    if rg:
+        out["regression"] = rg
+        if rg["failed"]:
+            bad.append(f"регресійні тести: {len(rg['failed'])} з {rg['cases']} не пройдено")
+    out["reviewList"] = review_list(a.data)
     out["sources"] = sources(a.data)
     out["problems"] = bad
     json.dump(out, open(a.out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)

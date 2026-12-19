@@ -198,7 +198,7 @@
     const monthsLegend = el('div', { class: 'pmw-legend' });
     root.append(el('section', { class: 'pmw-card' }, monthsTitle, el('p', { class: 'pmw-muted' }, 'Помісячні видатки, млн грн. Грудень зазвичай найбільший: наприкінці року доплачують дотації.'), monthsBox, monthsLegend));
 
-    root.append(el('details', null, el('summary', null, 'Методологія'),
+    root.append(el('details', null, el('summary', null, 'Технічні деталі джерел і розрахунків'),
       el('p', null, 'Джерело: публічне API порталу «Відкритий бюджет» Міністерства фінансів (api.openbudget.gov.ua, метод localBudgetData: видатки за програмною класифікацією, щомісячно). Ураховано всі чинні місцеві бюджети: обласні, районні, бюджети територіальних громад і бюджет міста Києва; разом загальний і спеціальний фонди. Відібрано видатки за функціональною класифікацією 0830 «Медіа» (програми 8410 «Фінансова підтримка медіа», 8420 «Інші заходи у сфері медіа»).'),
       el('p', null, 'Перевірка: після кожного оновлення загальні суми за кожен місяць автоматично звіряються з незалежним джерелом — зведеним звітом Казначейства про виконання місцевих бюджетів (розбіжність понад 0,5% зупиняє оновлення). Також перевіряється узгодженість даних кожного бюджету та порівняння з попередньою версією: закриті роки не можуть непомітно змінитися.'),
       el('p', null, 'Державний бюджет: виконання за бюджетними програмами (КПКВК) зі зведеного звіту Казначейства (api.openbudget.gov.ua, generalData), відібрано програми з функціональною класифікацією 0830 «Медіа» за довідником програмної класифікації. Сума програм щоразу звіряється з рядком 0830 держбюджету. Отримувачів видно з казначейських платежів Є-Data за цими програмами.'),
@@ -492,7 +492,7 @@
         const v = orgTotal(o, y);
         const bar = el('i', { class: 'pmw-recbar' }); bar.style.width = Math.max(1, v / max * 100) + '%';
         const row = el('button', { class: 'pmw-recrow' + (state.org === o.edrpou ? ' on' : ''), onclick: () => { state.org = state.org === o.edrpou ? null : o.edrpou; renderRecipients(); renderOrg(); orgBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } },
-          el('span', { class: 'pmw-recname' }, o.name, el('small', null, (o.role === 'media' ? 'отримувач фінансування' : 'надавач медійних послуг') + (isState() ? ' · ' + (codeLabel.get(o.budget) || o.budget) : o.region ? ' · ' + o.region : '') + (o.masked ? '' : ' · ЄДРПОУ ' + o.edrpou) + (o.atlas.length ? ' · в Атласі медіа' : ''))),
+          el('span', { class: 'pmw-recname' }, o.name, el('small', null, ({ media: 'медіа, що отримує фінансування', payer: 'платник за програмами медіа (8410/8420)', service: 'надавач медійних послуг' }[o.role] || '') + (isState() ? ' · ' + (codeLabel.get(o.budget) || o.budget) : o.region ? ' · ' + o.region : '') + (o.masked ? '' : ' · ЄДРПОУ ' + o.edrpou) + (o.atlas.length ? ' · в Атласі медіа' : ''))),
           el('span', { class: 'pmw-recval' }, fmtMoney(v)), bar);
         ul.append(row);
       });
@@ -513,7 +513,7 @@
       if (yd) {
         const cats = Object.entries(yd.cats).sort((a, b) => b[1] - a[1]);
         const t = yd.total || 1;
-        const tbl = el('table', { class: 'pmw-table' }, el('thead', null, el('tr', null, el('th', null, (o.role === 'media' ? 'На що витрачено, ' : 'Отримано, ') + y), el('th', null, 'Сума'), el('th', null, 'Частка'))),
+        const tbl = el('table', { class: 'pmw-table' }, el('thead', null, el('tr', null, el('th', null, (o.role !== 'service' ? 'На що витрачено, ' : 'Отримано, ') + y), el('th', null, 'Сума'), el('th', null, 'Частка'))),
           el('tbody', null, cats.map(([c, v]) => el('tr', null, el('td', null, CAT[c] || c), el('td', null, fmtMoney(v)), el('td', null, Math.round(v / t * 100) + '%')))));
         orgBox.append(el('div', { class: 'pmw-table-wrap' }, tbl));
       }

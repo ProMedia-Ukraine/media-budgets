@@ -202,7 +202,11 @@ def main():
         payers = sorted(o["payers"].values(), key=lambda c: -c["amount"])[:8]
         out_orgs.append({
             "edrpou": e, "name": name, "masked": e.startswith("name:"),
-            "role": "media" if o["role"]["media"] >= o["role"]["service"] else "service",
+            # Роль стверджуємо лише тоді, коли її доводять дані: «медіа» — якщо організація є в Атласі медіа
+            # або це прямо видно з назви (редакція, телерадіокомпанія тощо). Інакше — нейтральне «платник за
+            # програмами медіа» (це може бути й орган влади): здогадок із назви про роль не робимо.
+            "role": ("service" if o["role"]["service"] > o["role"]["media"] else
+                     "media" if (atlas.get(e) or MEDIA_RE.search(name)) else "payer"),
             "region": bi.get("region"), "budget": main_bc, "budgetName": bi.get("name"),
             "budgets": [b for b, _ in budgets[:5]],
             "years": years,

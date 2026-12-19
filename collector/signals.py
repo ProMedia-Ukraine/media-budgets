@@ -115,7 +115,7 @@ def main():
                 for p in o.get("payers") or []:
                     payer_map[(p["name"], o.get("region"))][(o["name"], o.get("edrpou"))] += p["amount"]
                 rec_years.append((o["name"], o.get("edrpou"), o.get("region"), {y: v["total"] for y, v in o["years"].items()}))
-            elif o["role"] == "media":
+            elif o["role"] in ("media", "payer"):
                 cps = o.get("counterparties") or []
                 tot = sum(c["amount"] for c in cps)
                 if cps and tot >= a.min_pay and cps[0]["amount"] >= 0.5 * tot:
