@@ -28,6 +28,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Перевірити інтерфейс (усі розділи, без помилок JavaScript)
+        run: |
+          cd tests && npm install --no-audit --no-fund --silent && node widget.test.mjs ../widget
       - name: Розгорнути воркер
         id: deploy
         env:

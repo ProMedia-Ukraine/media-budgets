@@ -205,6 +205,115 @@
           corr.length ? el('ul', { class: 'pmw-qa-list' }, corr.map((c) => el('li', null, el('b', null, new Date(c.date).toLocaleDateString('uk-UA') + '. '), c.text))) : el('p', { class: 'pmw-muted' }, 'Виправлень поки немає.')));
     }
 
+    // ---------------- Відомства ----------------
+    function renderAgencies() {
+      const y = ctx.year || String(Math.max(...ag.years));
+      const A = ag.agencies.find((x) => x.id === ui.agency) || ag.agencies[0];
+      const seg = el('div', { class: 'pmw-seg', role: 'group', 'aria-label': 'Відомство' },
+        ag.agencies.map((x) => el('button', { 'aria-pressed': String(x.id === A.id), onclick: () => { ui.agency = x.id; renderAgencies(); } },
+          x.name.replace(/ \(.*\)$/, '').replace('Державний комітет телебачення і радіомовлення', 'Держкомтелерадіо').replace('Національна рада з питань телебачення і радіомовлення', 'Нацрада').replace('Міністерство культури', 'Мінкульт'))));
+      const fact = sum(A.programs, (p) => (p.years[y] || {}).fact || 0);
+      const plan = sum(A.programs, (p) => (p.years[y] || {}).plan || 0);
+      const lm = Number((ag.lastMonth || {})[y] || 12);
+      const per = lm >= 12 ? y + ' рік' : 'січень–' + ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня', 'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'][lm - 1] + ' ' + y;
+      const kpis = el('div', { class: 'pmw-kpis' },
+        el('div', { class: 'pmw-kpi' }, el('span', null, 'Касові видатки, ' + per), el('b', null, fmtMoney(fact))),
+        el('div', { class: 'pmw-kpi' }, el('span', null, 'План на ' + y + ' рік'), el('b', null, fmtMoney(plan))),
+        el('div', { class: 'pmw-kpi' }, el('span', null, 'Платежів у Є-Data'), el('b', null, (A.paymentsTotal || 0).toLocaleString('uk-UA'))));
+      const tabs = [['programs', 'Програми'], ['economic', 'Економічний розріз'], ['functional', 'Функціональний'], ['payers', 'Розпорядники'], ['recipients', 'Отримувачі'], ['payments', 'Усі платежі']];
+      const tabSeg = el('div', { class: 'pmw-seg pmw-tabs', role: 'tablist' }, tabs.map(([k, t]) => el('button', { role: 'tab', 'aria-selected': String(ui.tab === k), 'aria-pressed': String(ui.tab === k), onclick: () => { ui.tab = k; renderAgencies(); } }, t)));
+      const body = el('div');
+      if (ui.tab === 'programs') {
+        const rows = A.programs.map((p) => ({ p, v: (p.years[y] || {}).fact || 0, pl: (p.years[y] || {}).plan || 0 })).filter((r) => r.v || r.pl).sort((a, b) => b.v - a.v);
+        const max = Math.max(1, ...rows.map((r) => Math.max(r.v, r.pl)));
+        const box = el('div', { class: 'pmw-bars' });
+        rows.forEach((r) => {
+          const f = el('i', { class: 'pmw-bar-fact' }); f.style.width = (r.v / max * 100) + '%';
+          const pl = el('i', { class: 'pmw-bar-plan' }); pl.style.width = (r.pl / max * 100) + '%';
+          const fk = (r.p.years[y] || {}).fkv;
+          box.append(el('div', { class: 'pmw-barrow' },
+            el('span', { class: 'pmw-barlabel' }, r.p.name, el('small', null, 'КПКВК ' + r.p.code + (fk && fk[0] ? ' · ФКВ ' + fk[0] : ''))),
+            el('span', { class: 'pmw-bartrack' }, pl, f),
+            el('span', { class: 'pmw-barval' }, el('b', null, fmtM(r.v)), el('small', null, r.pl ? Math.round(r.v / r.pl * 100) + '% плану' : ''))));
+        });
+        body.append(box, el('p', { class: 'pmw-note' }, 'Млн грн. Помаранчеве — касові видатки, сіре — план на рік. Першоджерело: ', el('a', { href: 'https://api.openbudget.gov.ua/api/public/generalData?budgetItem=EXPENSES&classificationType=PROGRAM&year=' + y, target: '_blank', rel: 'noopener' }, 'звіт Казначейства за програмами, ' + y + ' (CSV)'), '.'));
+      } else if (ui.tab === 'economic') {
+        const e = (A.economic || {})[y] || [];
+        const t = sum(e, (r) => r[2]) || 1;
+        body.append(table(['КЕКВ', 'Стаття', 'Сума', 'Частка'], e.map((r) => [r[0], r[1] || '—', fmtMoney(r[2]), Math.round(r[2] / t * 100) + '%'])),
+          el('p', { class: 'pmw-note' }, 'Економічна класифікація (на що саме витрачено) порахована з усіх казначейських платежів Є-Data за програмами відомства: «Відкритий бюджет» віддає цей розріз лише для держбюджету загалом. Є-Data містить платежі й за місяці, яких ще немає у звітах.'));
+      } else if (ui.tab === 'functional') {
+        const f = Object.entries((A.functional || {})[y] || {}).sort((a, b) => b[1] - a[1]);
+        const t = sum(f, (r) => r[1]) || 1;
+        body.append(table(['Функція (ФКВ)', 'Сума', 'Частка'], f.map(([k, v]) => [k, fmtMoney(v), Math.round(v / t * 100) + '%'])),
+          el('p', { class: 'pmw-note' }, 'Функціональна класифікація кожної програми — за довідником програмної класифікації Мінфіну. Код 0830 — «Медіа».'));
+      } else if (ui.tab === 'payers') {
+        body.append(table(['Розпорядник (платник у Є-Data)', 'ЄДРПОУ', y], A.payers.filter((p) => p.years[y]).map((p) => [p.name, p.edrpou, fmtMoney(p.years[y])])),
+          el('p', { class: 'pmw-note' }, 'Відомчий розріз: головний розпорядник і розпорядники нижчого рівня, які фактично платять з його програм.'));
+      } else if (ui.tab === 'recipients') {
+        const rs = A.recipients.filter((r) => r.years[y]).sort((a, b) => b.years[y] - a.years[y]);
+        body.append(table(['Отримувач', 'Код', y, 'Платежів (усі роки)'], rs.slice(0, 100).map((r) => [r.name, r.key.startsWith('name:') ? 'прих.' : r.key, fmtMoney(r.years[y]), r.n])),
+          el('p', { class: 'pmw-note' }, 'Перерахування на банки — це зарплатні картки працівників; податки й внески йдуть на рахунки Казначейства.'));
+      } else {
+        body.append(payBrowser(base + 'agencies/' + A.id + '.json', (p) => [
+          el('td', null, new Date(p[0]).toLocaleDateString('uk-UA'), el('div', null, srcA(edataUrl(p[0], p[8], p[9]), p[7]))),
+          el('td', null, p[1], el('div', { class: 'pmw-muted' }, 'КЕКВ ' + p[3] + ' · КПКВК ' + p[4] + ' · ' + (p[5] || '')), el('div', { class: 'pmw-muted' }, p[6])),
+          el('td', null, fmtMoney(p[2]))]));
+      }
+      const chk = (ag.check || []).filter((c) => c.agency === A.id && c.year === y);
+      const cf = sum(chk, (c) => c.fact), ce = sum(chk, (c) => Math.min(c.edata, c.fact * 1.5));
+      agCard.replaceChildren(
+        el('h3', null, 'Відомства: бюджет у чотирьох розрізах'),
+        el('p', { class: 'pmw-muted' }, 'Ключові державні органи у сфері медіа. ' + A.note + (cf ? ' Звірка: казначейські платежі Є-Data покривають ' + Math.round(ce / cf * 100) + '% касових видатків цих програм за ' + per + '.' : '')),
+        seg, kpis, tabSeg, body);
+    }
+
+    // ---------------- Органи держвлади платять медіа ----------------
+    const WHY = { content: 'замовлення контенту', purpose: 'висвітлення, реклама, публікації', atlas: 'медіа з Атласу', recipient: 'інформаційні послуги медіа' };
+    function renderStateCoverage() {
+      const y = ctx.year || String(Math.max(...cs.years));
+      const tot = (r) => (r.years[y] || {}).total || 0;
+      const whyOf = (r) => { const c = {}; r.examples.forEach((e) => { c[e[4]] = (c[e[4]] || 0) + e[2]; }); return Object.entries(c).sort((a, b) => b[1] - a[1]).map((x) => x[0])[0]; };
+      const all = cs.recipients.filter((r) => tot(r) > 0);
+      const list = all.filter((r) => !ui.csWhy || (ui.csWhy === 'content' ? whyOf(r) === 'content' : whyOf(r) !== 'content')).sort((a, b) => tot(b) - tot(a));
+      const s = sum(list, tot), n = sum(list, (r) => (r.years[y] || {}).n || 0);
+      const payerTop = cs.payers.filter((p) => p.years[y]).sort((a, b) => b.years[y].total - a.years[y].total).slice(0, 10);
+      const seg = el('div', { class: 'pmw-seg' }, [['', 'Усе'], ['coverage', 'Висвітлення й реклама'], ['content', 'Замовлення контенту']].map(([k, t]) =>
+        el('button', { 'aria-pressed': String(ui.csWhy === k), onclick: () => { ui.csWhy = k; ui.cs = null; renderStateCoverage(); } }, t)));
+      const max = list.length ? tot(list[0]) : 1;
+      const ul = el('div', { class: 'pmw-reclist' });
+      list.slice(0, ui.csAll ? 1000 : 15).forEach((r) => {
+        const bar = el('i', { class: 'pmw-recbar' }); bar.style.width = Math.max(1, tot(r) / max * 100) + '%';
+        ul.append(el('button', { class: 'pmw-recrow' + (ui.cs === r.key ? ' on' : ''), onclick: () => { ui.cs = ui.cs === r.key ? null : r.key; renderStateCoverage(); } },
+          el('span', { class: 'pmw-recname' }, r.name, el('small', null, (WHY[whyOf(r)] || '') + ' · платежів: ' + ((r.years[y] || {}).n || 0) + (r.atlas ? ' · в Атласі медіа' : '') + (r.masked ? '' : ' · ЄДРПОУ ' + r.key))),
+          el('span', { class: 'pmw-recval' }, fmtMoney(tot(r))), bar));
+      });
+      const detail = el('div', { class: 'pmw-org' });
+      const r = ui.cs && cs.recipients.find((x) => x.key === ui.cs);
+      if (r) {
+        const pn = new Map(cs.payers.map((p) => [p.edrpou, p]));
+        detail.append(el('h3', null, r.name),
+          r.atlas ? el('p', null, 'В Атласі медіа: ', el('a', { href: 'https://atlas.promedia.report/media/' + r.atlas.id, target: '_blank', rel: 'noopener' }, r.atlas.name || r.atlas.id)) : null,
+          el('h3', null, 'Хто платив (усі роки)'),
+          table(null, r.payers.map(([e, v]) => [(pn.get(e) || {}).name || e, ((pn.get(e) || {}).head || ''), fmtMoney(v)])),
+          el('h3', null, 'Найбільші платежі'),
+          el('ul', { class: 'pmw-examples' }, r.examples.map((e) => el('li', null, el('b', null, new Date(e[0]).toLocaleDateString('uk-UA') + ' · ' + fmtMoney(e[2])), ' · ' + e[1], e[6] || /^\d+$/.test(r.key) ? [' · ', srcA(edataUrl(e[0], e[6], /^\d+$/.test(r.key) ? r.key : null), e[5])] : null, el('div', null, '«' + e[3] + '»')))),
+          el('button', { class: 'pmw-btn', onclick: () => { ui.cs = null; renderStateCoverage(); } }, 'Закрити'));
+      }
+      const gd = new Date(cs.generatedAt);
+      csCard.replaceChildren(
+        el('h3', null, 'Органи державної влади платять медіа'),
+        el('p', { class: 'pmw-muted' }, (Number(y) === gd.getUTCFullYear() ? y + ' рік, по ' + gd.toLocaleDateString('uk-UA') : y + ' рік') +
+          '. Міністерства та інші центральні органи, обласні й районні державні (військові) адміністрації, суди, прокуратура, податкова платять медіа за висвітлення діяльності, оголошення, публікації, ефіри, рекламу, а також замовляють виробництво фільмів, серіалів і відеороликів. Ці гроші йдуть не з програм на медіа, а з програм «керівництва та управління» й інформаційних програм. Знайдено ' + n.toLocaleString('uk-UA') + ' платежів на ' + fmtM(s) + ' млн грн у ' + list.length + ' отримувачів.'),
+        seg,
+        payerTop.length ? el('details', { class: 'pmw-sub' }, el('summary', null, 'Хто з органів влади платить найбільше'),
+          table(['Платник', 'Головний розпорядник', y], payerTop.map((p) => [p.name, p.head || '', fmtMoney(p.years[y].total)]))) : null,
+        ul,
+        list.length > 15 ? el('button', { class: 'pmw-btn', onclick: () => { ui.csAll = !ui.csAll; renderStateCoverage(); } }, ui.csAll ? 'Згорнути' : 'Показати всіх (' + list.length + ')') : null,
+        detail,
+        el('p', { class: 'pmw-note' }, 'Автоматичний відбір — матеріал для перевірки, не готовий висновок. Як відібрано: усі платежі програм «керівництва та управління» кожного головного розпорядника держбюджету й інформаційних програм (Є-Data, кожен робочий день). Медійним платіж вважається, якщо отримувач є в Атласі медіа ПроМедіа, або в призначенні прямо сказано про висвітлення, рекламу, ефір, публікацію, розміщення в ЗМІ чи виробництво фільму, серіалу, відеоролика. Правові бази, програмне забезпечення, моніторинг ЗМІ, передплату, банери, навчання відсіяно. Можливі поодинокі помилки класифікації: перевіряйте за призначеннями платежів.'));
+    }
+
     // ---------------- Prozorro ----------------
     function renderProzorro() {
       const y = ctx.year || String(new Date().getFullYear());

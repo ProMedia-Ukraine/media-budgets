@@ -1,0 +1,1 @@
+{"name": "media-budgets-tests", "private": true, "type": "module", "dependencies": {"jsdom": "^24.0.0", "d3": "7.9.0", "topojson-client": "3.1.0"}}
