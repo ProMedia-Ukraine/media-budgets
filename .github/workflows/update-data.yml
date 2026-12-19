@@ -35,7 +35,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Кеш відповідей API
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: collector/.cache
           key: openbudget-${{ github.run_id }}
@@ -49,6 +49,12 @@ jobs:
         working-directory: collector
         run: python collect.py --years ${{ steps.years.outputs.list }} --workers 8 --out ../widget/data/media.new.json
 
+      - name: Зберегти кеш відповідей API (навіть якщо далі буде помилка)
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: collector/.cache
+          key: openbudget-${{ github.run_id }}
       - name: Перевірити дані (узгодженість, порівняння з попередньою версією, звірка з Казначейством)
         id: validate
         working-directory: collector
@@ -73,7 +79,7 @@ jobs:
           git add widget/data/media.json widget/data/state.json
           if git diff --cached --quiet; then echo "Без змін"; exit 0; fi
           git commit -m "Дані про видатки на медіа: $(date -u +%Y-%m-%d) (перевірено)"
-          git push origin HEAD:main
+          git pull --rebase origin main && git push origin HEAD:main
 
       - name: Повідомити про проблему
         if: failure()
