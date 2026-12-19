@@ -151,3 +151,5 @@ a.pmw-btn { text-decoration: none; display: inline-block; }
 .pmw-nested { margin: 0; font-size: 13px; }
 .pmw-nested th { font-weight: 600; font-size: 12px; }
 .pmw-det { border-left: 3px solid var(--pmw-accent-soft); padding-left: 10px; }
+.pmw-more { margin-top: 8px; }
+.pmw-morebar { display: flex; gap: 8px; flex-wrap: wrap; }

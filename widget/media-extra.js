@@ -61,9 +61,20 @@
     return true;
   }
   const sum = (a, f) => a.reduce((x, v) => x + (f ? f(v) : v), 0);
-  const table = (head, rows) => el('div', { class: 'pmw-table-wrap' }, el('table', { class: 'pmw-table' },
-    head ? el('thead', null, el('tr', null, head.map((h) => el('th', null, h)))) : null,
-    el('tbody', null, rows.map((r) => el('tr', null, r.map((c) => el('td', null, c)))))));
+  // Таблиця; довгі (понад TOP рядків) спершу згорнуті до TOP рядків
+  const TOP = 10;
+  const table = (head, rows) => {
+    const trs = rows.map((r) => el('tr', null, r.map((c) => el('td', null, c))));
+    const wrap = el('div', { class: 'pmw-table-wrap' }, el('table', { class: 'pmw-table' },
+      head ? el('thead', null, el('tr', null, head.map((h) => el('th', null, h)))) : null, el('tbody', null, trs)));
+    if (trs.length <= TOP + 2) return wrap;
+    let open = false;
+    const btn = el('button', { class: 'pmw-btn pmw-more' });
+    const apply = () => { trs.forEach((tr, i) => { tr.hidden = !open && i >= TOP; }); btn.textContent = open ? 'Згорнути ▴' : 'Показати всі (' + trs.length + ') ▾'; btn.setAttribute('aria-expanded', String(open)); };
+    btn.addEventListener('click', () => { open = !open; apply(); if (!open) wrap.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+    apply();
+    return el('div', null, wrap, btn);
+  };
   const loadOpt = (u) => fetch(u).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
   function payBrowser(url, cols) {
@@ -107,7 +118,7 @@
       const a = ev.target.closest && ev.target.closest('a.pmw-src');
       if (a && !ev.ctrlKey && !ev.metaKey && showSource(a)) ev.preventDefault();
     });
-    const ui = { agency: 'mincult', tab: 'programs', cs: null, csWhy: '', csAll: false, sgType: '', sgQ: '', sgLim: 20 };
+    const ui = { agency: 'mincult', tab: 'programs', cs: null, csWhy: '', csAll: false, sgType: '', sgQ: '', sgLim: 6 };
 
     function place() {
       if (agCard.isConnected) return;
@@ -284,7 +295,7 @@
         el('button', { 'aria-pressed': String(ui.csWhy === k), onclick: () => { ui.csWhy = k; ui.cs = null; renderStateCoverage(); } }, t)));
       const max = list.length ? tot(list[0]) : 1;
       const ul = el('div', { class: 'pmw-reclist' });
-      list.slice(0, ui.csAll ? 1000 : 15).forEach((r) => {
+      list.slice(0, ui.csAll ? 1000 : 5).forEach((r) => {
         const bar = el('i', { class: 'pmw-recbar' }); bar.style.width = Math.max(1, tot(r) / max * 100) + '%';
         ul.append(el('button', { class: 'pmw-recrow' + (ui.cs === r.key ? ' on' : ''), onclick: () => { ui.cs = ui.cs === r.key ? null : r.key; renderStateCoverage(); } },
           el('span', { class: 'pmw-recname' }, r.name, el('small', null, (WHY[whyOf(r)] || '') + ' · платежів: ' + ((r.years[y] || {}).n || 0) + (r.atlas ? ' · в Атласі медіа' : '') + (r.masked ? '' : ' · ЄДРПОУ ' + r.key))),
@@ -312,7 +323,7 @@
         payerTop.length ? el('details', { class: 'pmw-sub' }, el('summary', null, 'Хто з органів влади платить найбільше'),
           table(['Платник', 'Головний розпорядник', y], payerTop.map((p) => [p.name, p.head || '', fmtMoney(p.years[y].total)]))) : null,
         ul,
-        list.length > 15 ? el('button', { class: 'pmw-btn', onclick: () => { ui.csAll = !ui.csAll; renderStateCoverage(); } }, ui.csAll ? 'Згорнути' : 'Показати всіх (' + list.length + ')') : null,
+        list.length > 5 ? el('button', { class: 'pmw-btn pmw-more', onclick: () => { const was = ui.csAll; ui.csAll = !ui.csAll; renderStateCoverage(); if (was) csCard.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, ui.csAll ? 'Згорнути ▴' : 'Усі отримувачі (' + list.length + ') ▾') : null,
         detail,
         el('p', { class: 'pmw-note' }, 'Автоматичний відбір — матеріал для перевірки, не готовий висновок. Як відібрано: усі платежі програм «керівництва та управління» кожного головного розпорядника держбюджету й інформаційних програм (Є-Data, кожен робочий день). Медійним платіж вважається, якщо отримувач є в Атласі медіа ПроМедіа, або в призначенні прямо сказано про висвітлення, рекламу, ефір, публікацію, розміщення в ЗМІ чи виробництво фільму, серіалу, відеоролика. Правові бази, програмне забезпечення, моніторинг ЗМІ, передплату, банери, навчання відсіяно. Можливі поодинокі помилки класифікації: перевіряйте за призначеннями платежів.'));
     }
@@ -333,14 +344,14 @@
       const tmax = Math.max(1, ...Object.values(types));
       const tbox = el('div', { class: 'pmw-reclist' }, Object.entries(types).sort((a, b) => b[1] - a[1]).map(([t, v]) => {
         const bar = el('i', { class: 'pmw-recbar' }); bar.style.width = Math.max(1, v / tmax * 100) + '%';
-        return el('button', { class: 'pmw-recrow' + (ui.pzType === t ? ' on' : ''), onclick: () => { ui.pzType = ui.pzType === t ? '' : t; ui.pzLim = 30; renderProzorro(); } },
+        return el('button', { class: 'pmw-recrow' + (ui.pzType === t ? ' on' : ''), onclick: () => { ui.pzType = ui.pzType === t ? '' : t; ui.pzLim = 10; renderProzorro(); } },
           el('span', { class: 'pmw-recname' }, t, el('small', null, Math.round(v / (tsum || 1) * 100) + '% суми договорів')), el('span', { class: 'pmw-recval' }, fmtMoney(v)), bar);
       }));
       const gseg = el('div', { class: 'pmw-chips' }, el('button', { class: 'pmw-chipbtn', 'aria-pressed': String(!ui.pzGroup), onclick: () => { ui.pzGroup = ''; renderProzorro(); } }, 'Усі послуги'),
-        Object.entries(pz.groups).map(([k, t]) => el('button', { class: 'pmw-chipbtn', 'aria-pressed': String(ui.pzGroup === k), onclick: () => { ui.pzGroup = k; ui.pzLim = 30; renderProzorro(); } }, t)));
+        Object.entries(pz.groups).map(([k, t]) => el('button', { class: 'pmw-chipbtn', 'aria-pressed': String(ui.pzGroup === k), onclick: () => { ui.pzGroup = k; ui.pzLim = 10; renderProzorro(); } }, t)));
       const inp = el('input', { type: 'search', class: 'pmw-payq', placeholder: 'Пошук за замовником, постачальником, предметом, номером…', value: ui.pzQ || '', 'aria-label': 'Пошук договорів' });
-      inp.addEventListener('input', () => { ui.pzQ = inp.value; ui.pzLim = 30; const pos = inp.selectionStart; renderProzorro(); const ni = pzCard.querySelector('.pmw-payq'); ni.focus(); ni.setSelectionRange(pos, pos); });
-      const lim = ui.pzLim || 30;
+      inp.addEventListener('input', () => { ui.pzQ = inp.value; ui.pzLim = 10; const pos = inp.selectionStart; renderProzorro(); const ni = pzCard.querySelector('.pmw-payq'); ni.focus(); ni.setSelectionRange(pos, pos); });
+      const lim = ui.pzLim || 10;
       const tb = el('tbody', null, list.slice(0, lim).map((r) => el('tr', null,
         el('td', null, el('a', { href: 'https://prozorro.gov.ua/tender/' + r[F.tenderID], target: '_blank', rel: 'noopener', title: 'Закупівля в Prozorro' }, r[F.contractID])),
         el('td', null, r[F.buyer], el('div', { class: 'pmw-muted' }, r[F.buyerType] + ' · постачальник: ' + r[F.suppliers]), el('div', { class: 'pmw-muted' }, r[F.title])),
@@ -350,13 +361,15 @@
         el('p', { class: 'pmw-muted' }, y + ' рік. Договори на рекламу, зв\u2019язки з громадськістю, виробництво відео й фільмів, теле- й радіопослуги та послуги інформагентств (за кодами ДК 021). Тут видно замовників, яких немає в казначейських даних: комунальні й державні підприємства, а також університети, лікарні, заклади культури. Зовнішню рекламу, поліграфію, сувеніри й заходи відсіяно за предметом закупівлі. Договори з кодами реклами й PR враховуємо як медійні лише тоді, коли предмет прямо вказує на медіа (ефір, газета, ЗМІ, публікації, розміщення матеріалів); решту показуємо окремо. Суми — вартість договорів (зазвичай з ПДВ), а не фактичні оплати. ' + (ui.pzOther ? 'Інша або невизначена реклама: ' : 'Медійних договорів: ') + inYear.length.toLocaleString('uk-UA') + ' на ' + fmtM(tsum) + ' млн грн.'),
         tbox, gseg,
         hasM ? el('div', { class: 'pmw-chips' },
-          el('button', { class: 'pmw-chipbtn', 'aria-pressed': String(!ui.pzOther), onclick: () => { ui.pzOther = false; ui.pzLim = 30; renderProzorro(); } }, 'Медійні за предметом'),
-          el('button', { class: 'pmw-chipbtn', 'aria-pressed': String(!!ui.pzOther), onclick: () => { ui.pzOther = true; ui.pzLim = 30; renderProzorro(); } }, 'Інша або невизначена реклама (' + other.length.toLocaleString('uk-UA') + ' дог., ' + fmtM(sum(other, (r) => r[F.amount])) + ' млн)')) : null,
+          el('button', { class: 'pmw-chipbtn', 'aria-pressed': String(!ui.pzOther), onclick: () => { ui.pzOther = false; ui.pzLim = 10; renderProzorro(); } }, 'Медійні за предметом'),
+          el('button', { class: 'pmw-chipbtn', 'aria-pressed': String(!!ui.pzOther), onclick: () => { ui.pzOther = true; ui.pzLim = 10; renderProzorro(); } }, 'Інша або невизначена реклама (' + other.length.toLocaleString('uk-UA') + ' дог., ' + fmtM(sum(other, (r) => r[F.amount])) + ' млн)')) : null,
         ui.pzOther ? el('p', { class: 'pmw-note' }, 'Ці договори мають рекламні чи медійні коди ДК 021, але з предмета закупівлі не видно, що гроші йдуть медіа: вакансії на job-сайтах, наліпки, SEO, ведення власних сторінок у соцмережах, загальне «рекламні та маркетингові послуги», помилкові коди. До суми медійних закупівель вони не входять. Частина з них може бути медійною — перевіряйте за посиланням.') : null,
         el('div', { class: 'pmw-controls' }, inp),
         el('div', { class: 'pmw-table-wrap pmw-paywrap' }, el('table', { class: 'pmw-table pmw-paytable' }, el('thead', null, el('tr', null, el('th', null, 'Договір'), el('th', null, 'Замовник, постачальник, предмет'), el('th', null, 'Сума'))), tb)),
         el('p', { class: 'pmw-note' }, 'Показано ' + Math.min(lim, list.length) + ' з ' + list.length + ' договорів на ' + fmtMoney(sum(list, (r) => r[F.amount])) + '. Номер договору веде на закупівлю в Prozorro. Відбір автоматичний за кодами й предметом закупівлі: перевіряйте кожен договір за посиланням.'),
-        list.length > lim ? el('button', { class: 'pmw-btn', onclick: () => { ui.pzLim = lim + 100; renderProzorro(); } }, 'Показати ще') : null);
+        el('div', { class: 'pmw-morebar' },
+          list.length > lim ? el('button', { class: 'pmw-btn pmw-more', onclick: () => { ui.pzLim = lim + 50; renderProzorro(); } }, 'Показати ще ▾') : null,
+          lim > 10 ? el('button', { class: 'pmw-btn pmw-more', onclick: () => { ui.pzLim = 10; renderProzorro(); pzCard.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 'Згорнути ▴') : null));
     }
 
     // ---------------- Сигнали ----------------
@@ -369,10 +382,10 @@
       const list = base0.filter((s) => (!ui.sgType || s.type === ui.sgType) && (!q || (s.title + ' ' + s.text).toLowerCase().includes(q)));
       const cnt = {}; base0.forEach((s) => { cnt[s.type] = (cnt[s.type] || 0) + 1; });
       const chips = el('div', { class: 'pmw-chips' },
-        el('button', { class: 'pmw-chipbtn', 'aria-pressed': String(!ui.sgType), onclick: () => { ui.sgType = ''; ui.sgLim = 20; renderSignals(); } }, 'Усі (' + base0.length + ')'),
-        Object.keys(TYPES).filter((k) => cnt[k]).map((k) => el('button', { class: 'pmw-chipbtn', 'aria-pressed': String(ui.sgType === k), onclick: () => { ui.sgType = k; ui.sgLim = 20; renderSignals(); } }, TYPES[k] + ' (' + cnt[k] + ')')));
+        el('button', { class: 'pmw-chipbtn', 'aria-pressed': String(!ui.sgType), onclick: () => { ui.sgType = ''; ui.sgLim = 6; renderSignals(); } }, 'Усі (' + base0.length + ')'),
+        Object.keys(TYPES).filter((k) => cnt[k]).map((k) => el('button', { class: 'pmw-chipbtn', 'aria-pressed': String(ui.sgType === k), onclick: () => { ui.sgType = k; ui.sgLim = 6; renderSignals(); } }, TYPES[k] + ' (' + cnt[k] + ')')));
       const inp = el('input', { type: 'search', class: 'pmw-payq', placeholder: 'Пошук за назвою громади, медіа, отримувача…', value: ui.sgQ, 'aria-label': 'Пошук сигналів' });
-      inp.addEventListener('input', () => { ui.sgQ = inp.value; ui.sgLim = 20; const pos = inp.selectionStart; renderSignals(); const ni = sgCard.querySelector('.pmw-payq'); ni.focus(); ni.setSelectionRange(pos, pos); });
+      inp.addEventListener('input', () => { ui.sgQ = inp.value; ui.sgLim = 6; const pos = inp.selectionStart; renderSignals(); const ni = sgCard.querySelector('.pmw-payq'); ni.focus(); ni.setSelectionRange(pos, pos); });
       const ul = el('ul', { class: 'pmw-signals' }, list.slice(0, ui.sgLim).map((s) => el('li', { class: 'pmw-signal pmw-sig-' + s.type },
         el('span', { class: 'pmw-sigtype' }, TYPES[s.type] || s.type),
         el('b', null, s.title),
@@ -382,7 +395,9 @@
         el('h3', null, 'Сигнали для перевірки'),
         el('p', { class: 'pmw-muted' }, 'Автоматично знайдені відхилення від звичного: різкі зміни видатків, грудневі сплески, концентрація коштів на одному отримувачі, нові великі отримувачі, серії платежів трохи нижче порогу відкритих торгів, великі виплати фізособам. Перераховуються щомісяця разом з даними. ' + (sg.note || '') + (ctx.region && ctx.level !== 'state' ? ' Показано сигнали для: ' + ctx.region + '.' : '')),
         el('div', { class: 'pmw-controls' }, inp), chips, ul,
-        list.length > ui.sgLim ? el('button', { class: 'pmw-btn', onclick: () => { ui.sgLim += 40; renderSignals(); } }, 'Показати ще (' + (list.length - ui.sgLim) + ')') : null,
+        el('div', { class: 'pmw-morebar' },
+          list.length > ui.sgLim ? el('button', { class: 'pmw-btn pmw-more', onclick: () => { ui.sgLim += 20; renderSignals(); } }, 'Показати ще (' + (list.length - ui.sgLim) + ') ▾') : null,
+          ui.sgLim > 6 ? el('button', { class: 'pmw-btn pmw-more', onclick: () => { ui.sgLim = 6; renderSignals(); sgCard.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 'Згорнути ▴') : null),
         !list.length ? el('p', { class: 'pmw-muted' }, 'Сигналів не знайдено.') : null);
     }
   }
