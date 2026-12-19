@@ -2,9 +2,32 @@
 # Резервна адреса: promedia-budgets.<акаунт>.workers.dev
 name = "promedia-budgets"
 compatibility_date = "2026-12-01"
+main = "worker/index.js"
 workers_dev = true
 routes = [{ pattern = "budgets.promedia.report", custom_domain = true }]
 
 [assets]
 directory = "./widget"
 html_handling = "auto-trailing-slash"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+# Віконце «Спитати» (/api/ask): ключ — секрет ANTHROPIC_API_KEY, додається в Cloudflare вручну людиною.
+[vars]
+ASK_MODEL = "claude-sonnet-5-5"
+
+# Не більше 5 питань за хвилину з однієї IP-адреси
+[[ratelimits]]
+name = "ASK_LIMIT"
+namespace_id = "1201"
+  [ratelimits.simple]
+  limit = 5
+  period = 60
+
+# Не більше 30 питань за хвилину загалом (у межах одного дата-центру Cloudflare)
+[[ratelimits]]
+name = "ASK_GLOBAL"
+namespace_id = "1202"
+  [ratelimits.simple]
+  limit = 30
+  period = 60

@@ -30,6 +30,15 @@ h2{font-size:26px;margin:44px 0 10px;padding-top:8px;border-top:1px solid var(--
 h3{font-size:19px;margin:28px 0 6px}
 p,li{font-size:16px}
 a{color:var(--ink)}
+.ask{background:var(--paper);border-radius:10px;padding:14px 20px;margin:8px 0 24px}
+.ask form{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.ask textarea{flex:1 1 260px;font:inherit;padding:8px 10px;border:1px solid #ccc;border-radius:8px;resize:vertical;min-height:44px}
+.ask button{font:inherit;font-weight:600;padding:8px 16px;border:0;border-radius:8px;background:#1d1d6b;color:#fff;cursor:pointer}
+.ask button[disabled]{opacity:.5;cursor:wait}
+#ask-a{margin-top:10px}
+#ask-a .ans{background:#fff;border-radius:8px;padding:10px 14px;border:1px solid #e3e0d6}
+#ask-a .ans ul{margin:4px 0;padding-left:20px}
+#ask-a .err{color:#8a2b2b}
 .toc{background:var(--paper);border-radius:10px;padding:14px 20px;margin:8px 0 24px}
 .toc ol{margin:6px 0;padding-left:22px}
 .toc a{text-decoration:none}
@@ -61,6 +70,13 @@ summary{cursor:pointer;font-weight:600}
 
 <p class="callout"><b>Як читати цю сторінку.</b> Усі числа, підкреслені пунктиром (<span class="auto">ось так</span>), — пороги перевірок, переліки кодів, кількість бюджетів, результати контролю — сторінка підставляє автоматично з коду програми та з останньої версії даних. Їх ніхто не переписує вручну, тому опис не може розійтися з тим, як інструмент працює насправді. Методологію згенеровано: <span class="auto" data-m="generatedAt" data-f="datetime">…</span>.</p>
 
+<section class="ask" id="ask" aria-labelledby="ask-h">
+<h2 id="ask-h" style="margin-top:0">Спитати, як це працює</h2>
+<p class="note">Відповідає ШІ (модель Claude від Anthropic) лише за текстом цієї методології й даними сайту: бюджети, отримувачі, програми держбюджету, договори Prozorro, сигнали. Модель може помилитися, тому цифри для публікації перевіряйте за посиланнями «джерело». Ми не зберігаємо питань; їх обробляє Anthropic для формування відповіді.</p>
+<form id="ask-form"><textarea id="ask-q" rows="2" maxlength="600" placeholder="Наприклад: чому немає Полтави? Що таке «сигнал»? Скільки Львівська область витратила у 2025 році?" aria-label="Ваше питання"></textarea>
+<button type="submit" id="ask-btn">Спитати</button></form>
+<div id="ask-a" aria-live="polite"></div>
+</section>
 <nav class="toc"><b>Зміст</b><ol>
 <li><a href="#short">Коротко</a>
 </li>
