@@ -32,12 +32,12 @@ class SchemaError(RuntimeError):
     pass
 
 
-def http_json(url, tries=5):
+def http_json(url, tries=3):
     last = None
     for i in range(tries):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "ProMedia-media-budgets/1.0"})
-            with urllib.request.urlopen(req, timeout=180) as r:
+            with urllib.request.urlopen(req, timeout=90) as r:
                 return json.loads(r.read())
         except Exception as e:  # noqa
             last = e

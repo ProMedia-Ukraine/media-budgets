@@ -50,10 +50,18 @@ CONTENT_RE = re.compile(r"(телерад|телекан|\bТРК\b|студі[�
 CAT_NAMES = {"content": "Закупівля контенту в телеканалів і студій", "salary": "Зарплата", "taxes": "Податки й внески з зарплати", "utilities": "Комунальні послуги",
              "rent": "Оренда", "communications": "Зв'язок і трансляція", "printing": "Друк і розповсюдження",
              "other": "Інші витрати", "services": "Оплата медійних послуг органами влади"}
-BANK_RE = re.compile(r"(банк|ощадбанк|приватбанк|укргазбанк|укрсиббанк|райффайзен|\bАТ\b.*банк)", re.I)
+BANK_RE = re.compile(r"(банк|ПУМБ|ПРИВАТ|ОЩАД|\bОТП\b|А-БАНК|СЕНС|УНІВЕРСАЛ|УКРЕКСІМ|РАЙФФАЙЗЕН|КРЕДІ|КРЕДО|ІДЕЯ БАНК|ГЛОБУС)", re.I)
 # ПІБ у тексті призначення («Бекешев О.А», «Петренко І. І.») — маскуємо
 NAME_IN_TEXT = re.compile(r"[А-ЯІЇЄҐ][а-яіїєґ'’`]+\s+[А-ЯІЇЄҐ]\.\s?[А-ЯІЇЄҐ]\.?|[А-ЯІЇЄҐ]\.\s?[А-ЯІЇЄҐ]\.\s?[А-ЯІЇЄҐ][а-яіїєґ'’`]+")
+FULLNAME_RE = re.compile(r"^[А-ЯІЇЄҐA-Z][а-яіїєґ'’`-]+\s+[А-ЯІЇЄҐ][а-яіїєґ'’`-]+\s+[А-ЯІЇЄҐ][а-яіїєґ'’`-]+$|^[А-ЯІЇЄҐ'’`-]{2,}\s+[А-ЯІЇЄҐ'’`-]{2,}\s+[А-ЯІЇЄҐ'’`-]{2,}$")
+ORG_MARK = re.compile(r"(\b(ТОВ|ПП|ПАТ|ПРАТ|АТ|КП|ДП|ГО|БО|ТзОВ|ФОП|ФО-П)\b|[Фф]іл[іi]я|[Уу]правлін|[Рр]ада\b|[Цц]ентр|[Кк]омпан|[Рр]едакц|\")")
+PERSON_RE_OLD = None
 PERSON_RE = re.compile(r"^(?!ФОП|Ф\.?О\.?П\.?)[А-ЯІЇЄҐ][а-яіїєґ'’]+\s+[А-ЯІЇЄҐ]\.?\s*[А-ЯІЇЄҐ]\.?$")
+
+
+def is_person(name: str) -> bool:
+    n = (name or "").strip()
+    return bool(PERSON_RE.match(n)) or (bool(FULLNAME_RE.match(n)) and not ORG_MARK.search(n))
 
 
 def category(details: str) -> str:
@@ -156,15 +164,15 @@ def main():
             o = org(payer, pname)
             o["role"]["media"] += amt
             cat = category(t.get("payment_details"))
-            if cat == "other" and BANK_RE.search(rname) and re.search(r"(заробіт|заробiт|зарпл)", t.get("payment_details") or "", re.I):
-                cat = "salary"
+            if cat == "other" and BANK_RE.search(rname):
+                cat = "salary"  # перерахування на банк — зарплатні картки працівників
             if cat == "other" and TAXREC_RE.search(rname):
                 cat = "taxes"
             if cat == "other" and CONTENT_RE.search(rname):
                 cat = "content"
             if cat not in ("salary", "taxes") and rec != payer and not BANK_RE.search(rname):
                 cp_name = clean_name(rname)
-                if PERSON_RE.match(cp_name):
+                if is_person(cp_name):
                     cp_name = "Фізична особа"
                     rec_key = "person"
                 else:
@@ -175,8 +183,8 @@ def main():
         o.setdefault("kekv", defaultdict(float))[(y, str(t.get("kekv") or ""))] += amt
         if cat not in ("salary", "taxes") and not BANK_RE.search(rname):
             cp = clean_name(rname)
-            if PERSON_RE.match(cp) or not (t["recipt_edrpou"] or "").strip("0x").isdigit() and not cp.upper().startswith("ФОП"):
-                cp = "Фізична особа" if PERSON_RE.match(cp) else cp
+            if is_person(cp):
+                cp = "Фізична особа"
             det = re.sub(r"^[*0-9/;,\s]*(\d{7}[;,]\s*\d{4}[;,]?)?\s*", "", t.get("payment_details") or "")
             det = NAME_IN_TEXT.sub("[ПІБ]", det)
             o.setdefault("pay", []).append([t["trans_date"][:10], cp, round(amt, 2), str(t.get("kekv") or ""), CAT_NAMES.get(cat, cat), det[:200]])
