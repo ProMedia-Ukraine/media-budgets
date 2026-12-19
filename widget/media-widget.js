@@ -615,6 +615,16 @@
       else orgBox.append(el('div', null, el('button', { class: 'pmw-btn', onclick: () => { state.org = null; renderRecipients(); renderOrg(); } }, 'Закрити')));
     }
 
+    // Оплата висвітлення діяльності органами влади громади з адміністративних видатків (інший шар, не додається до 0830)
+    function covLine(code) {
+      if (!cov) return null;
+      const ps = cov.payers.filter((p) => p.budget === code);
+      const ys = years.map((y) => [y, ps.reduce((a, p) => a + ((p.years[y] && p.years[y].total) || 0), 0), ps.reduce((a, p) => a + ((p.years[y] && p.years[y].n) || 0), 0)]).filter((x) => x[1] > 0);
+      if (!ys.length) return null;
+      return el('p', { class: 'pmw-note' }, 'Окремо органи влади громади платили медіа за висвітлення діяльності з адміністративних видатків: ',
+        ys.map(([y, v, n]) => y + ' — ' + fmtMoney(v) + ' (' + n + ' плат.)').join('; '), '. Ця сума не входить у видатки за кодом 0830; деталі — у розділі «Оплата висвітлення діяльності» нижче.');
+    }
+
     // ---------- оплата висвітлення діяльності ----------
     const covTotal = (r, y) => (r.years[y] && r.years[y].total) || 0;
     function covScope() {
@@ -668,7 +678,7 @@
       const b = state.budget && byCode.get(state.budget);
       if (!b) { budgetBox.append(el('p', { class: 'pmw-muted' }, 'Почніть вводити назву громади, наприклад «Луцька» або «Обласний бюджет Львівської». У пошуку є всі ' + (budgets.length + stubs.length).toLocaleString('uk-UA') + ' місцевих бюджетів; видатки на медіа у ' + years[0] + '–' + years[years.length - 1] + ' роках мали ' + budgets.length + ' з них.')); return; }
       budgetBox.append(el('div', null, el('h3', null, shortName(b.name)), el('p', { class: 'pmw-muted' }, (b.region === 'м. Київ' ? 'м. Київ' : b.region + ' область') + ' · ' + b.kind + ' · код бюджету ' + b.code)));
-      if (b.none) { budgetBox.append(el('p', null, 'У ' + years[0] + '–' + years[years.length - 1] + ' роках цей бюджет не мав видатків за функціональною класифікацією 0830 «Медіа». Можливі витрати на висвітлення за іншими програмами (наприклад, через адміністративні видатки) у цих даних не видно.'), el('div', null, el('button', { class: 'pmw-btn', onclick: () => { state.budget = null; input.value = ''; render(); } }, 'Закрити'))); return; }
+      if (b.none) { budgetBox.append(el('p', null, 'У ' + years[0] + '–' + years[years.length - 1] + ' роках цей бюджет не мав видатків за функціональною класифікацією 0830 «Медіа».'), covLine(b.code) || el('p', { class: 'pmw-muted' }, 'Платежів органів влади цієї громади за висвітлення діяльності з адміністративних видатків у казначейських даних теж не знайдено.'), el('div', null, el('button', { class: 'pmw-btn', onclick: () => { state.budget = null; input.value = ''; render(); } }, 'Закрити'))); return; }
       const kpis = el('div', { class: 'pmw-kpis' });
       years.forEach((y, i) => {
         const v = sumMonths(b.years[y]); const L = lastMonth(y);
@@ -704,6 +714,7 @@
         }
       }
       budgetBox.append(src);
+      { const cl = covLine(b.code); if (cl) budgetBox.append(cl); }
       budgetBox.append(el('div', null, el('button', { class: 'pmw-btn', onclick: () => { state.budget = null; input.value = ''; render(); } }, 'Закрити')));
     }
 
