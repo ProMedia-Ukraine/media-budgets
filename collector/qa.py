@@ -109,7 +109,6 @@ def completeness(D, days, seed):
         return {"days": [], "note": "немає даних для перевірки"}
     first, last = date(min(yrs), 1, 1), date.today().replace(day=1) - timedelta(days=1)
     alld = [first + timedelta(days=i) for i in range((last - first).days + 1)]
-    alld = [d for d in alld if d.weekday() < 5]
     rnd = random.Random(seed)
     out = {"days": [], "missing": []}
     st_progs = set()

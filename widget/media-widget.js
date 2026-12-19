@@ -594,7 +594,7 @@
         r.payers.map((p) => el('tr', null, el('td', null, p.name, byCode.get(p.budget) ? el('div', { class: 'pmw-muted' }, shortName(byCode.get(p.budget).name)) : null), el('td', null, fmtMoney(p.amount)), el('td', { class: 'pmw-muted' }, p.n + ' плат.'))))))));
       if (r.examples.length) covOrgBox.append(el('div', null, el('h3', null, 'Приклади призначень платежів'),
         el('ul', { class: 'pmw-examples' }, r.examples.map((e) => { const u = edataUrl(e.date, e.payerCode, /^\d+$/.test(r.key) ? r.key : null); return el('li', null, el('b', null, new Date(e.date).toLocaleDateString('uk-UA') + ' · ' + fmtMoney(e.amount)), ' · ' + e.payer, u ? [' · ', el('a', { href: u, target: '_blank', rel: 'noopener' }, 'джерело')] : null, el('div', null, '«' + e.details + '»')); }))));
-      covOrgBox.append(el('p', { class: 'pmw-note' }, 'Платежі відібрано автоматично за текстом призначення (висвітлення, публікації, ефір, розміщення інформації в ЗМІ, реклама) з адміністративних програм місцевих бюджетів. Можливі поодинокі помилки класифікації: перевіряйте за прикладами.'));
+      covOrgBox.append(el('p', { class: 'pmw-note' }, 'Це матеріал для перевірки, а не готовий висновок. Платежі відібрано автоматично за текстом призначення (висвітлення, публікації, ефір, розміщення інформації в ЗМІ, реклама) з адміністративних програм місцевих бюджетів. Можливі поодинокі помилки класифікації: перевіряйте за прикладами.'));
       covOrgBox.append(el('div', null, el('button', { class: 'pmw-btn', onclick: () => { state.cov = null; renderCoverage(); renderCovOrg(); } }, 'Закрити')));
     }
 

@@ -32,14 +32,23 @@ OB = "https://api.openbudget.gov.ua"
 STATE_BUDGET = "9900000000"
 AGENCIES = [
     {"id": "mincult", "name": "Міністерство культури (апарат і програми)", "prefix": "3801",
-     "note": "У 2024 році — Мінкультури та інформаційної політики, у 2025 — Мінкультури та стратегічних комунікацій, з 2026 — Міністерство культури."},
-    {"id": "derzhkom", "name": "Державний комітет телебачення і радіомовлення", "prefix": "3802",
-     "note": "Входить до сфери Мінкульту; через нього фінансується Суспільне (НСТУ)."},
+     "note": "У 2024 році — Мінкультури та інформаційної політики, у 2025 — Мінкультури та стратегічних комунікацій, з 2026 — Міністерство культури. У 2025 році сюди входила й програма телемарафону, Укрінформу та іномовлення (3801020), з 2026 вона в Держкомтелерадіо."},
+    {"id": "derzhkom", "name": "Державний комітет телебачення і радіомовлення", "prefix": "3802", "prefixFrom": {2026: "0418"},
+     "note": "До 2025 року в бюджеті в розділі Мінкульту (коди 3802…), з 2026 — у розділі Кабміну (коди 0418…; у 2025 цими кодами позначали Комісію з регулювання азартних ігор). Через нього фінансуються Суспільне (НСТУ), а з 2026 — і телемарафон «Єдині новини», Укрінформ, іномовлення."},
     {"id": "natsrada", "name": "Національна рада з питань телебачення і радіомовлення", "prefix": "6441",
      "note": "Регулятор у сфері медіа."},
     {"id": "rada", "name": "Апарат Верховної Ради (Управління справами)", "prefix": "011",
      "note": "Повний бюджет парламенту; медійна частина — програма парламентського мовлення та «Голос України»."},
 ]
+def prefix_of(ag, year):
+    """Код (префікс КПКВК) відомства в конкретному році: при реорганізаціях коди змінюються."""
+    pf = ag["prefix"]
+    for y0, p in sorted((ag.get("prefixFrom") or {}).items()):
+        if int(year) >= y0:
+            pf = p
+    return pf
+
+
 KEEP = ["id", "trans_date", "amount", "payer_edrpou", "payer_name", "recipt_edrpou", "recipt_name", "payment_details", "kekv", "kpk"]
 
 
@@ -92,7 +101,7 @@ def main():
                 continue
             m = int(r["REP_PERIOD"][:2])
             for ag in AGENCIES:
-                if c.startswith(ag["prefix"]):
+                if c.startswith(prefix_of(ag, y)):
                     p = progs[ag["id"]].setdefault(c, {"code": c, "name": r["COD_CONS_PK_NAME"], "years": {}})
                     py = p["years"].setdefault(str(y), {"fact": 0.0, "plan": 0.0, "monthly": [0.0] * 12, "fkv": None})
                     p["name"] = r["COD_CONS_PK_NAME"]
@@ -115,8 +124,7 @@ def main():
         codes = sorted({c for ag in progs.values() for c, p in ag.items() if str(y) in p["years"]})
         d = date(y, 1, 1)
         while d.year == y and d < today:
-            if d.weekday() < 5:
-                jobs += [(c, d.isoformat()) for c in codes]
+            jobs += [(c, d.isoformat()) for c in codes]  # усі дні: Казначейство платить і в суботу
             d += timedelta(days=1)
     print(f"Програм: {sum(len(v) for v in progs.values())}; запитів до Є-Data: {len(jobs)}", file=sys.stderr, flush=True)
 
@@ -155,7 +163,7 @@ def main():
     # 3. Агрегація
     out_ag, check = [], []
     for ag in AGENCIES:
-        ts = [t for t in uniq if str(t.get("kpk") or "").startswith(ag["prefix"])]
+        ts = [t for t in uniq if str(t.get("kpk") or "").startswith(prefix_of(ag, t["trans_date"][:4]))]
         econ = defaultdict(lambda: defaultdict(float))
         recips = {}
         payers = {}
@@ -165,6 +173,8 @@ def main():
             k = str(t.get("kekv") or "")
             econ[y][k] += amt
             by_prog[y][str(t.get("kpk"))] += amt
+            if int(t["trans_date"][5:7]) <= last_month.get(int(y), 12):
+                by_prog[y + "L"][str(t.get("kpk"))] += amt  # для звірки за ті самі місяці, що є у звіті
             re_ = str(t.get("recipt_edrpou") or "").strip()
             rk = re_ if re_.strip("0").isdigit() else "name:" + re.sub(r"\s+", " ", t.get("recipt_name") or "").strip()
             r = recips.setdefault(rk, {"key": rk, "name": re.sub(r"\s+", " ", t.get("recipt_name") or "").strip(), "years": defaultdict(float), "n": 0})
@@ -178,7 +188,7 @@ def main():
                 py = p["years"].get(ys)
                 if not py or py["fact"] < 1e6:
                     continue
-                paid = by_prog[ys].get(c, 0.0)
+                paid = by_prog[ys + "L"].get(c, 0.0)
                 check.append({"agency": ag["id"], "year": ys, "kpk": c, "fact": py["fact"], "edata": round(paid, 2),
                               "coverage": round(paid / py["fact"], 4) if py["fact"] else None})
         pay = sorted(([t["trans_date"][:10], re.sub(r"\s+", " ", t.get("recipt_name") or "").strip(), round(float(t["amount"] or 0), 2),

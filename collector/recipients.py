@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 ATLAS_REGISTRY = "https://atlas.promedia.report/data/registry.json"
 ATLAS_MEDIA_URL = "https://atlas.promedia.report/media/{id}"
 
-GOV_RE = re.compile(r"(рада|адміністрац|адмiнiстрац|управлін|управлiн|департамент|відділ|вiддiл|виконавч|комітет|комiтет|\bОВА\b|\bРДА\b|\bОДА\b|\bВА\b|міністерств)", re.I)
+GOV_RE = re.compile(r"(рада|\bради\b|\bМР\b|адміністрац|адмiнiстрац|адмін\.|управлін|управлiн|\bупр\.|департамент|\bдепарт|\bдеп\.|відділ|вiддiл|виконавч|\bвик\.? ?ком|комітет|комiтет|\bОВА\b|\bРДА\b|\bОДА\b|\bВА\b|міністерств)", re.I)
 CATS = [
     ("salary", re.compile(r"(заробіт|заробiт|зарпл|з/п|аванс|відпускн|вiдпускн|лікарнян|лiкарнян|грошов\w* винагород)", re.I)),
     ("taxes", re.compile(r"(пдфо|податок|податку|військов|вiйськов|єсв|єдин\w* соц|внес|збір|збiр|^\*;101)", re.I)),

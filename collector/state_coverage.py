@@ -108,7 +108,7 @@ def main():
     for y in a.years:
         d = date(y, 1, 1)
         while d.year == y and d < today:
-            if d.weekday() < 5 and (not a.since or d.isoformat() >= a.since):
+            if not a.since or d.isoformat() >= a.since:  # Казначейство проводить платежі й у вихідні (наприклад, 27.12.2025)
                 for k in progs[y]:
                     jobs.append((k, d.isoformat()))
             d += timedelta(days=1)

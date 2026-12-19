@@ -216,8 +216,52 @@ jobs:
           $( [ -f state-bodies-report.md ] && cat state-bodies-report.md || echo 'Збір завершився помилкою до перевірки (можливо, змінився формат API).')"
           gh issue create --title "Оновлення органів держвлади зупинено: $(date -u +%Y-%m-%d)" --body "$body"
 
+  prozorro:
+    needs: update
+    if: always() && (needs.update.result == 'success' || needs.update.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Кеш Prozorro
+        uses: actions/cache@v4
+        with:
+          path: collector/.cache/prozorro
+          key: prozorro-${{ github.run_id }}
+          restore-keys: prozorro-
+      - name: Зібрати договори на медійні послуги (Prozorro)
+        working-directory: collector
+        run: |
+          Y=$(date -u +%Y)
+          python prozorro.py --since $((Y-1))-01-01 --out ../widget/data/prozorro.new.json
+      - name: Перевірити й опублікувати
+        run: |
+          python - <<'PY'
+          import json, os, sys
+          new = json.load(open("widget/data/prozorro.new.json", encoding="utf-8"))
+          old = json.load(open("widget/data/prozorro.json", encoding="utf-8")) if os.path.exists("widget/data/prozorro.json") else None
+          y = str(int(new["since"][:4]))
+          s = lambda d: sum(r[6] for r in d["contracts"] if r[0].startswith(y))
+          print(f"Prozorro {y}: {len(new['contracts'])} договорів, {s(new)/1e6:,.1f} млн; помилок {new['errors']}")
+          if old and s(old) and s(new) < 0.8 * s(old):
+              print("Сума закритого року впала більш як на 20% — збір щось пропустив"); sys.exit(1)
+          PY
+          mv widget/data/prozorro.new.json widget/data/prozorro.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add widget/data/prozorro.json
+          if git diff --cached --quiet; then echo "Без змін"; exit 0; fi
+          git commit -m "Prozorro: договори на медійні послуги $(date -u +%Y-%m-%d)"
+          git pull --rebase origin main
+          git push origin HEAD:main
+
   signals:
-    needs: [update, recipients, state_bodies]
+    needs: [update, recipients, state_bodies, prozorro]
     if: always() && (needs.update.result == 'success' || needs.recipients.result == 'success' || needs.state_bodies.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -241,8 +285,59 @@ jobs:
           git pull --rebase origin main
           git push origin HEAD:main
 
+  qa:
+    # Незалежний контроль якості ВСІХ опублікованих у репозиторії даних. Сайт оновлюється лише якщо він пройдений.
+    needs: [update, recipients, state_bodies, prozorro, signals]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Повторна вибірка, повнота, еталонна вибірка, звірки джерел
+        id: qa
+        working-directory: collector
+        run: |
+          set +e
+          python qa.py --data ../widget/data --out ../widget/data/qa.json --sample 200 --days 2
+          code=$?
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          q = json.load(open("../widget/data/qa.json", encoding="utf-8"))
+          print("## Контроль якості")
+          r = q.get("recheck") or {}
+          print(f"- Повторна вибірка: {r.get('ok')} з {r.get('checked')} збігаються; розбіжностей {len(r.get('errors', []))}")
+          for d in (q.get("completeness") or {}).get("days", []):
+              print(f"- Повнота {d.get('date')}: місцеві {d.get('local')}, держвлада {d.get('state')} {d.get('error', '')}")
+          g = q.get("gold") or {}
+          if g: print(f"- Еталонна вибірка: {g['items']} платежів, точність {g['precision']}, повнота {g['recall']}")
+          for p in q.get("problems", []): print(f"- ❌ {p}")
+          PY
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Зберегти звіт контролю
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add widget/data/qa.json
+          git commit -m "Контроль якості даних: $(date -u +%Y-%m-%d)" || true
+          git pull --rebase origin main && git push origin HEAD:main
+          [ "${{ steps.qa.outputs.code }}" = "0" ]
+      - name: Повідомити про проблему
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --title "Контроль якості не пройдено: $(date -u +%Y-%m-%d) — сайт не оновлено" --body "Нові дані збережено в репозиторії, але на сайт вони НЕ викладені, доки людина не розбереться.
+
+          Звіт: widget/data/qa.json. Запуск: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+
   deploy:
-    needs: [update, recipients, state_bodies, signals]
-    if: always() && (needs.update.result == 'success' || needs.update.result == 'skipped' || needs.recipients.result == 'success' || needs.state_bodies.result == 'success' || needs.signals.result == 'success')
+    needs: [qa]
+    if: always() && needs.qa.result == 'success'
     uses: ./.github/workflows/deploy.yml
     secrets: inherit

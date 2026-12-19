@@ -138,3 +138,4 @@ a.pmw-btn { text-decoration: none; display: inline-block; }
 .pmw-sub summary { cursor: pointer; font-weight: 600; }
 .pmw-warn { color: #a34a00; }
 .pmw-qa-list { padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.5; }
+.pmw-callout { background: var(--pmw-accent-soft); border-radius: 8px; padding: 12px 14px; font-size: 14px; line-height: 1.5; }
