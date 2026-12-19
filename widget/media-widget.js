@@ -180,7 +180,8 @@
     const covNote = el('p', { class: 'pmw-muted' });
     const covBox = el('div', { class: 'pmw-rec' });
     const covOrgBox = el('div', { class: 'pmw-org' });
-    const covCard = el('section', { class: 'pmw-card', id: 'pmw-coverage' }, covTitle, covNote, covBox, covOrgBox);
+    const covWarn = el('p', { class: 'pmw-callout', hidden: '' }, el('b', null, 'Дані неповні. '), 'Перевірка показала, що джерело (Є-Data) часом віддавало неповні відповіді, тож частини платежів тут немає. Ми повільно перезбираємо розділ, перевіряючи кожен день двічі. Відсутність громади чи суми тут не означає, що вона не платила медіа — дивіться також договори в Prozorro.');
+    const covCard = el('section', { class: 'pmw-card', id: 'pmw-coverage' }, covTitle, covWarn, covNote, covBox, covOrgBox);
     if (cov) root.append(covCard);
 
     // пошук
@@ -622,7 +623,7 @@
       const ys = years.map((y) => [y, ps.reduce((a, p) => a + ((p.years[y] && p.years[y].total) || 0), 0), ps.reduce((a, p) => a + ((p.years[y] && p.years[y].n) || 0), 0)]).filter((x) => x[1] > 0);
       if (!ys.length) return null;
       return el('p', { class: 'pmw-note' }, 'Окремо органи влади громади платили медіа за висвітлення діяльності з адміністративних видатків: ',
-        ys.map(([y, v, n]) => y + ' — ' + fmtMoney(v) + ' (' + n + ' плат.)').join('; '), '. Ця сума не входить у видатки за кодом 0830; деталі — у розділі «Оплата висвітлення діяльності» нижче.');
+        ys.map(([y, v, n]) => y + ' — ' + fmtMoney(v) + ' (' + n + ' плат.)').join('; '), '. Ця сума не входить у видатки за кодом 0830; деталі — у розділі «Оплата висвітлення діяльності» нижче.' + (cov.incomplete ? ' Дані цього розділу поки неповні.' : ''));
     }
 
     // ---------- оплата висвітлення діяльності ----------
@@ -641,6 +642,7 @@
       const n = d3.sum(list, (r) => (r.years[y] || {}).n || 0);
       const gd = new Date(cov.generatedAt);
       const per = Number(y) === gd.getUTCFullYear() ? y + ' рік, по ' + gd.toLocaleDateString('uk-UA') : y + ' рік';
+      covWarn.hidden = !(cov && cov.incomplete);
       covNote.textContent = per + '. Ради, виконкоми й управління платять медіа за «висвітлення діяльності», публікації, ефіри й розміщення інформації зі своїх адміністративних програм, а не з програм на медіа. Знайдено ' + n.toLocaleString('uk-UA') + ' платежів на ' + fmtM(sum) + ' млн грн у ' + list.length + ' отримувачів. Це окремі гроші, вони не входять у суми вище.';
       covBox.replaceChildren();
       if (!list.length) { covBox.append(el('p', { class: 'pmw-muted' }, 'Таких платежів за цей період не знайдено.')); return; }
@@ -678,7 +680,7 @@
       const b = state.budget && byCode.get(state.budget);
       if (!b) { budgetBox.append(el('p', { class: 'pmw-muted' }, 'Почніть вводити назву громади, наприклад «Луцька» або «Обласний бюджет Львівської». У пошуку є всі ' + (budgets.length + stubs.length).toLocaleString('uk-UA') + ' місцевих бюджетів; видатки на медіа у ' + years[0] + '–' + years[years.length - 1] + ' роках мали ' + budgets.length + ' з них.')); return; }
       budgetBox.append(el('div', null, el('h3', null, shortName(b.name)), el('p', { class: 'pmw-muted' }, (b.region === 'м. Київ' ? 'м. Київ' : b.region + ' область') + ' · ' + b.kind + ' · код бюджету ' + b.code)));
-      if (b.none) { budgetBox.append(el('p', null, 'У ' + years[0] + '–' + years[years.length - 1] + ' роках цей бюджет не мав видатків за функціональною класифікацією 0830 «Медіа».'), covLine(b.code) || el('p', { class: 'pmw-muted' }, 'Платежів органів влади цієї громади за висвітлення діяльності з адміністративних видатків у казначейських даних теж не знайдено.'), el('div', null, el('button', { class: 'pmw-btn', onclick: () => { state.budget = null; input.value = ''; render(); } }, 'Закрити'))); return; }
+      if (b.none) { budgetBox.append(el('p', null, 'У ' + years[0] + '–' + years[years.length - 1] + ' роках цей бюджет не мав видатків за функціональною класифікацією 0830 «Медіа».'), covLine(b.code) || el('p', { class: 'pmw-muted' }, cov && cov.incomplete ? 'Платежів органів влади цієї громади за висвітлення діяльності з адміністративних видатків у наших даних поки не знайдено, але ці дані неповні й перезбираються.' : 'Платежів органів влади цієї громади за висвітлення діяльності з адміністративних видатків у казначейських даних теж не знайдено.'), el('div', null, el('button', { class: 'pmw-btn', onclick: () => { state.budget = null; input.value = ''; render(); } }, 'Закрити'))); return; }
       const kpis = el('div', { class: 'pmw-kpis' });
       years.forEach((y, i) => {
         const v = sumMonths(b.years[y]); const L = lastMonth(y);

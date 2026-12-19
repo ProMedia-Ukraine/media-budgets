@@ -121,7 +121,8 @@ jobs:
           python recipients.py --raw ../edata-raw.json --media ../widget/data/media.json --out ../widget/data/recipients.new.json --details-dir ../widget/data/orgs
           python edata.py --years $((Y-1)) $Y --workers 12 --kpk-from-state ../widget/data/state.json --out ../edata-state-raw.json
           python recipients.py --raw ../edata-state-raw.json --state ../widget/data/state.json --out ../widget/data/recipients-state.new.json --details-dir ../widget/data/orgs
-          python coverage.py --years $((Y-1)) $Y --workers 12 --media ../widget/data/media.json --out ../widget/data/coverage.new.json
+          # Оплату висвітлення (coverage.py) з 19.12.2026 збирає окремий повільний перезбір із подвійною перевіркою
+          # (.github/workflows/coverage-recollect.yml): швидкий збір тут давав неповні відповіді Є-Data.
       - name: Кеш платежів Є-Data (зберегти навіть після збою)
         if: always()
         uses: actions/cache/save@v4
@@ -141,6 +142,7 @@ jobs:
           cat ../recipients-state-report.md >> ../recipients-report.md
           python - <<'PY' >> ../recipients-report.md || code=1
           import json, os, sys
+          if not os.path.exists("../widget/data/coverage.new.json"): sys.exit(0)
           new = json.load(open("../widget/data/coverage.new.json", encoding="utf-8"))
           old = json.load(open("../widget/data/coverage.json", encoding="utf-8")) if os.path.exists("../widget/data/coverage.json") else None
           y = str(int(max(new["years"])) - 1)
@@ -156,7 +158,7 @@ jobs:
         run: |
           mv widget/data/recipients.new.json widget/data/recipients.json
           mv widget/data/recipients-state.new.json widget/data/recipients-state.json
-          mv widget/data/coverage.new.json widget/data/coverage.json
+          [ -f widget/data/coverage.new.json ] && mv widget/data/coverage.new.json widget/data/coverage.json
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add widget/data/recipients.json widget/data/recipients-state.json widget/data/coverage.json widget/data/orgs

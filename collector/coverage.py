@@ -109,6 +109,44 @@ def http_json(url, tries=4):
     raise RuntimeError(f"{url}: {last}")
 
 
+def verify_collect(a, jobs):
+    """Повільний перезбір: один запит за раз, кожен день-КПК двічі з проміжком, доки дві відповіді не збіжуться."""
+    now = time.time()
+    made, remaining, rows = 0, 0, []
+    for k, day in jobs:
+        f = os.path.join(a.cache_dir, f"{k}_{day}.json")
+        e = json.load(open(f, encoding="utf-8")) if os.path.exists(f) else None
+        if isinstance(e, list):  # старий формат без лічильника — не довіряємо
+            e = None
+        e = e or {"counts": [], "at": [], "rows": []}
+        done = len(e["counts"]) >= 2 and e["counts"][-1] == e["counts"][-2]
+        need = not done and len(e["counts"]) < 6 and (not e["at"] or now - e["at"][-1] >= a.gap_hours * 3600)
+        if need and (not a.max_requests or made < a.max_requests):
+            try:
+                data = http_json(f"{API}?startdate={day}&enddate={day}&kpk={k}")
+            except Blocked:
+                raise
+            except Exception as ex:  # noqa — повторимо в наступному запуску
+                print(f"{k} {day}: {ex}", file=sys.stderr)
+                data = None
+            made += 1
+            if isinstance(data, list):
+                if data and not {"payment_details", "recipt_name", "kekv", "amount"} <= set(data[0]):
+                    raise SystemExit("ЗУПИНКА: Є-Data змінила формат відповіді")
+                got = [{fl: x.get(fl) for fl in KEEP} for x in data if BROAD.search((x.get("payment_details") or "") + " " + (x.get("recipt_name") or ""))]
+                ids = {r["id"] for r in e["rows"]}
+                e["rows"] += [r for r in got if r["id"] not in ids]
+                e["counts"].append(len(data)); e["at"].append(time.time())
+                json.dump(e, open(f, "w", encoding="utf-8"), ensure_ascii=False)
+                done = len(e["counts"]) >= 2 and e["counts"][-1] == e["counts"][-2]
+            if made % 200 == 0:
+                print(f"  запитів {made}", file=sys.stderr, flush=True)
+        if not done:
+            remaining += 1
+        rows += e["rows"]
+    return rows, remaining, made
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--years", nargs="+", type=int, required=True)
@@ -117,6 +155,12 @@ def main():
     ap.add_argument("--cache-dir", default=".cache/coverage")
     ap.add_argument("--workers", type=int, default=12)
     ap.add_argument("--no-refresh", action="store_true", help="не перезавантажувати останні тижні (лише перекласифікувати кеш)")
+    # Повільний перезбір із перевіркою повноти (після 19.12.2026: Є-Data часом віддавала неповні відповіді).
+    # Кожен день-КПК запитується щонайменше двічі з проміжком; повним вважається, коли дві останні відповіді
+    # мають однакову кількість рядків. Рядки всіх відповідей об'єднуються за id.
+    ap.add_argument("--verify", action="store_true", help="режим перезбору з подвійною перевіркою (кеш --cache-dir у новому форматі)")
+    ap.add_argument("--max-requests", type=int, default=0, help="зупинитися після N запитів (0 — без обмеження)")
+    ap.add_argument("--gap-hours", type=float, default=6, help="мінімальний проміжок між повторними запитами того самого дня")
     a = ap.parse_args()
     os.makedirs(a.cache_dir, exist_ok=True)
     today = date.today()
@@ -143,9 +187,20 @@ def main():
         json.dump(rows, open(cache, "w", encoding="utf-8"), ensure_ascii=False)
         return rows
 
-    rows, errors, done = [], [], 0
+    if a.verify:
+        rows, remaining, made = verify_collect(a, jobs)
+        print(f"Запитів зроблено: {made}; неперевірених днів-КПК: {remaining} з {len(jobs)}", file=sys.stderr)
+        incomplete = {"remaining": remaining, "total": len(jobs)} if remaining else None
+    else:
+        rows, incomplete = None, None
+    errors, done = [], 0
+    if rows is None:
+        rows = []
+        ex_jobs = jobs
+    else:
+        ex_jobs = []
     with ThreadPoolExecutor(a.workers) as ex:
-        futs = [ex.submit(work, k, d) for k, d in jobs]
+        futs = [ex.submit(work, k, d) for k, d in ex_jobs]
         for f in as_completed(futs):
             done += 1
             try:
@@ -158,7 +213,7 @@ def main():
                 errors.append(str(e))
             if done % 1000 == 0:
                 print(f"  {done}/{len(jobs)}", file=sys.stderr)
-    if len(errors) > 0.02 * len(jobs):
+    if len(errors) > 0.02 * max(len(ex_jobs), 1):
         print(f"Забагато помилок ({len(errors)}): {errors[:3]}", file=sys.stderr)
         sys.exit(1)
 
@@ -216,6 +271,7 @@ def main():
         "years": [str(y) for y in a.years],
         "kpks": KPKS,
         "scanned": len(seen),
+        "incomplete": incomplete,
         "hitIds": sorted(int(t["id"]) for t in hits if str(t.get("id") or "").isdigit()),
         "recipients": sorted((fin_r(r) for r in recips.values()), key=lambda r: -sum(v["total"] for v in r["years"].values())),
         "payers": sorted(({**{k: v for k, v in p.items() if k != "years"}, "years": {y: {"total": round(v["total"], 2), "n": v["n"]} for y, v in p["years"].items()}} for p in payers.values()),
