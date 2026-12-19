@@ -18,6 +18,11 @@ import os
 import sys
 
 
+MIN_COVERAGE = 0.85   # платежі Є-Data мають покривати 85–115% касових видатків відомства за закритий рік
+COV_DROP = 0.8        # сума закритого року не може впасти більш як на 20%
+MIN_PROGRAMS = 100    # мінімум програм у переліку на рік
+
+
 def ld(p):
     return json.load(open(p, encoding="utf-8")) if p and os.path.exists(p) else None
 
@@ -27,7 +32,7 @@ def main():
     ap.add_argument("--cov-new"); ap.add_argument("--cov-old")
     ap.add_argument("--ag-new"); ap.add_argument("--ag-old")
     ap.add_argument("--report", default="state-bodies-report.md")
-    ap.add_argument("--min-coverage", type=float, default=0.85)
+    ap.add_argument("--min-coverage", type=float, default=MIN_COVERAGE)
     a = ap.parse_args()
     lines, bad = ["## Органи держвлади й відомства"], False
 
@@ -37,9 +42,9 @@ def main():
         tot = lambda d: sum(r["years"].get(closed, {}).get("total", 0) for r in d["recipients"])
         np = {y: len(p) for y, p in cn["programs"].items()}
         lines.append(f"- Платежі органів влади медіа: {closed} — {tot(cn)/1e6:,.1f} млн грн; отримувачів {len(cn['recipients'])}; програм {np}; помилок запитів {cn.get('errors', 0)}")
-        if any(v < 100 for v in np.values()):
+        if any(v < MIN_PROGRAMS for v in np.values()):
             lines.append("- ❌ замало програм у переліку — схоже, змінився довідник програм"); bad = True
-        if co and tot(co) and tot(cn) < 0.8 * tot(co):
+        if co and tot(co) and tot(cn) < COV_DROP * tot(co):
             lines.append(f"- ❌ сума за {closed} впала з {tot(co)/1e6:,.1f} до {tot(cn)/1e6:,.1f} млн — збір щось пропустив"); bad = True
 
     an = ld(a.ag_new)

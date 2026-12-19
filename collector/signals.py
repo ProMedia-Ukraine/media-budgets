@@ -29,7 +29,21 @@ ORG_MARK = re.compile(r"(\b(ТОВ|ТзОВ|ПП|ПАТ|ПрАТ|ПРАТ|АТ|�
                       r"підприєм|товариств|установ|заклад|академ|універс|інститут|лікарн|школ)", re.I)
 PERSON_PAY = re.compile(r"(допомог|компенсац|вiдшкод|відшкод|відпускн|вiдпускн|алiмент|аліментi|аліменти|матеріальн|матерiальн|"
                         r"оздоровч|вихідн\w* допомог|премі|премi|винагород)", re.I)
-TENDER = 200000
+TENDER = 200000            # поріг, з якого послуги закуповують через відкриті торги, грн
+YOY_CHANGE = 35            # % — різка зміна рік до року
+CONCENTRATION = 0.5        # частка одного отримувача
+DECEMBER_SHARE = 0.33      # частка грудня в річних видатках
+DECEMBER_MIN = 1e6         # мінімальна сума грудня
+PLAN_LOW = 0.6             # виконано менше цієї частки плану
+PLAN_HIGH = 1.02           # витрачено більше плану
+SPLIT_LOW = 150000         # нижня межа «трохи нижче порогу»
+SPLIT_COUNT = 3            # скільки таких платежів
+SPLIT_DAYS = 90            # за скільки днів
+SPLIT_CONTRACTS = 3        # за скількома різними договорами
+PERSON_SPECIAL = 50000     # мінімальна сума виплати фізособі з призначенням «допомога» тощо
+PERSON_ANY = 300000        # мінімальна сума будь-якого одного платежу фізособі
+MIN_BUDGET = 2e6           # мінімальна сума для сигналів про бюджети
+MIN_PAY = 1e6              # мінімальна сума для сигналів про платників і отримувачів
 CONTRACT = re.compile(r"(?:дог\w*\.?|договор\w*|д-р)\s*№?\s*([\w/.-]*\d[\w/.-]*)", re.I)
 
 import sys  # noqa: E402
@@ -49,8 +63,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default="../widget/data")
     ap.add_argument("--out", default="../widget/data/signals.json")
-    ap.add_argument("--min-budget", type=float, default=2e6, help="мінімальна сума для сигналів про бюджети")
-    ap.add_argument("--min-pay", type=float, default=1e6, help="мінімальна сума для сигналів про платників/отримувачів")
+    ap.add_argument("--min-budget", type=float, default=MIN_BUDGET, help="мінімальна сума для сигналів про бюджети")
+    ap.add_argument("--min-pay", type=float, default=MIN_PAY, help="мінімальна сума для сигналів про платників/отримувачів")
     a = ap.parse_args()
     D = a.data
     sig = []
@@ -79,7 +93,7 @@ def main():
                 ch = pct(c, p)
                 if level == "state" and (c == 0 or p == 0):
                     continue  # коди програм держбюджету перенумеровують при реорганізаціях
-                if p > 0 and ch is not None and abs(ch) >= 35:
+                if p > 0 and ch is not None and abs(ch) >= YOY_CHANGE:
                     per = f"за {L} міс." if L < 12 else "за рік"
                     add("yoy", f"{name}: {'+' if ch > 0 else ''}{ch:.0f}% {per} {y} проти {y - 1}",
                         f"Видатки на медіа {per} {y}: {c/1e6:.1f} млн грн, за той самий період {y - 1}: {p/1e6:.1f} млн грн.",
@@ -91,12 +105,12 @@ def main():
                 if not cur or lm[y] < 12:
                     continue
                 f, pl = cur.get("fact", 0), cur.get("plan", 0)
-                if pl >= a.min_budget and f < 0.6 * pl:
+                if pl >= a.min_budget and f < PLAN_LOW * pl:
                     add("plan", f"{name}: виконано {f/pl*100:.0f}% плану {y}", f"Заплановано {pl/1e6:.1f} млн грн, витрачено {f/1e6:.1f} млн грн.", pl - f, year=y, **ref)
-                if f >= a.min_budget and pl > 0 and f > 1.02 * pl:
+                if f >= a.min_budget and pl > 0 and f > PLAN_HIGH * pl:
                     add("plan", f"{name}: витрачено більше за план {y}", f"Заплановано {pl/1e6:.1f} млн грн, витрачено {f/1e6:.1f} млн грн.", f - pl, year=y, **ref)
                 dec = (cur["monthly"] + [0] * 12)[11]
-                if f >= a.min_budget and dec >= 0.33 * f and dec >= 1e6:
+                if f >= a.min_budget and dec >= DECEMBER_SHARE * f and dec >= DECEMBER_MIN:
                     add("december", f"{name}: {dec/f*100:.0f}% річних видатків {y} — у грудні",
                         f"У грудні {y} витрачено {dec/1e6:.1f} млн грн з {f/1e6:.1f} млн грн за рік. Грудневі сплески бувають, коли гроші «доосвоюють» наприкінці року.",
                         dec, year=y, **ref)
@@ -118,7 +132,7 @@ def main():
             elif o["role"] in ("media", "payer"):
                 cps = o.get("counterparties") or []
                 tot = sum(c["amount"] for c in cps)
-                if cps and tot >= a.min_pay and cps[0]["amount"] >= 0.5 * tot:
+                if cps and tot >= a.min_pay and cps[0]["amount"] >= CONCENTRATION * tot:
                     add("concentration", f"{o['name']}: {cps[0]['amount']/tot*100:.0f}% оплат послуг — одному підряднику",
                         f"З {tot/1e6:.1f} млн грн, які медіа заплатило стороннім підрядникам (без зарплат і податків), {cps[0]['amount']/1e6:.1f} млн грн отримав(-ла) {cps[0]['name']}.",
                         cps[0]["amount"], org=o.get("detail") or o.get("edrpou"), region=o.get("region"), level="local")
@@ -130,7 +144,7 @@ def main():
     for (payer, region), rs in payer_map.items():
         tot = sum(rs.values())
         (rn, rk), top = max(rs.items(), key=lambda kv: kv[1])
-        if tot >= a.min_pay and top >= 0.5 * tot and len(rs) >= 1:
+        if tot >= a.min_pay and top >= CONCENTRATION * tot and len(rs) >= 1:
             add("concentration", f"{payer}: {top/tot*100:.0f}% медійних коштів — одному отримувачу",
                 f"{payer} ({region}) заплатив медійним отримувачам {tot/1e6:.1f} млн грн за 2025–2026 роки, з них {top/1e6:.1f} млн грн — {rn}.",
                 top, region=region, level="local", recipient=rk)
@@ -153,14 +167,14 @@ def main():
         # дроблення: 3+ платежі одному отримувачу за 90 днів у діапазоні 150–200 тис.
         near = defaultdict(list)
         for p in pays:
-            if 150000 <= p[2] < TENDER and p[1] != o.get("name") and len(p) > 5:
+            if SPLIT_LOW <= p[2] < TENDER and p[1] != o.get("name") and len(p) > 5:
                 near[p[1]].append(p)
         for cp, ps in near.items():
             ps.sort(key=lambda p: p[0])
             for i in range(len(ps)):
-                win = [q for q in ps[i:] if (date.fromisoformat(q[0]) - date.fromisoformat(ps[i][0])).days <= 90]
+                win = [q for q in ps[i:] if (date.fromisoformat(q[0]) - date.fromisoformat(ps[i][0])).days <= SPLIT_DAYS]
                 contracts = {m.group(1).lower() for q in win for m in [CONTRACT.search(q[5] or "")] if m}
-                if len(win) >= 3 and len(contracts) >= 3:
+                if len(win) >= SPLIT_COUNT and len(contracts) >= SPLIT_CONTRACTS:
                     s = sum(q[2] for q in win)
                     add("split", f"{o['name']} → {cp}: {len(win)} платежі по 150–200 тис. грн за 90 днів",
                         f"Платежі {', '.join(q[0] for q in win)} на {s/1e6:.2f} млн грн разом. Кожен трохи нижче порогу {TENDER//1000} тис. грн, з якого послуги треба закуповувати через відкриті торги. Варто перевірити, чи не поділено одну закупівлю.",
@@ -169,13 +183,13 @@ def main():
         # фізособи
         for p in pays:
             cp, amt, det = p[1], p[2], p[5] if len(p) > 5 else ""
-            if amt < 50000 or ORG_MARK.search(cp or "") or not is_person(cp or ""):
+            if amt < PERSON_SPECIAL or ORG_MARK.search(cp or "") or not is_person(cp or ""):
                 continue
             if PERSON_PAY.search(det or ""):
                 add("person", f"{o['name']} → {cp}: {amt/1e3:.0f} тис. грн ({PERSON_PAY.search(det).group(0).lower()}…)",
                     f"Платіж {p[0]} фізособі з призначенням: «{det[:160]}». Сума нетипово велика для такого виду виплати.",
                     amt, org=o.get("edrpou"), level="local", date=p[0])
-            elif amt >= 300000:
+            elif amt >= PERSON_ANY:
                 add("person", f"{o['name']} → {cp}: {amt/1e3:.0f} тис. грн одним платежем фізособі",
                     f"Платіж {p[0]}: «{(det or '')[:160]}».", amt, org=o.get("edrpou"), level="local", date=p[0])
 
@@ -185,7 +199,7 @@ def main():
             tot = sum(v["total"] for v in p["years"].values())
             if tot >= a.min_pay and p.get("recipients"):
                 rk, top = p["recipients"][0]
-                if top >= 0.5 * tot:
+                if top >= CONCENTRATION * tot:
                     rn = next((r["name"] for r in covs["recipients"] if r["key"] == rk), rk)
                     add("concentration", f"{p['name']}: {top/tot*100:.0f}% коштів на медіапослуги — одному отримувачу",
                         f"{p['name']} ({p.get('head') or 'держбюджет'}) заплатив за медійні послуги {tot/1e6:.1f} млн грн, з них {top/1e6:.1f} млн грн — {rn}.",

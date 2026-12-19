@@ -30,6 +30,9 @@ from datetime import date, datetime, timedelta, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 EDATA = "https://api.spending.gov.ua/api/v2/api/transactions/"
+SAMPLE = 200          # скільки опублікованих платежів щомісяця перевіряти повторно
+DAYS = 2              # скільки випадкових днів завантажувати цілком
+MIN_PRECISION = 0.95  # мінімальна точність на еталонній вибірці
 
 
 def http_json(url, timeout=300, tries=3):
@@ -242,10 +245,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default="../widget/data")
     ap.add_argument("--out", default="../widget/data/qa.json")
-    ap.add_argument("--sample", type=int, default=200)
-    ap.add_argument("--days", type=int, default=2)
+    ap.add_argument("--sample", type=int, default=SAMPLE)
+    ap.add_argument("--days", type=int, default=DAYS)
     ap.add_argument("--gold", default="qa/gold.jsonl")
-    ap.add_argument("--min-precision", type=float, default=0.95)
+    ap.add_argument("--min-precision", type=float, default=MIN_PRECISION)
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--skip", nargs="*", default=[])
     a = ap.parse_args()
