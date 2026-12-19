@@ -12,7 +12,7 @@
 Кожне твердження має поля: id, type, statement (що стверджує сайт), value (значення на сайті), tolerance (допуск), source (першоджерело), how (підказка, який запит зробити).
 
 ДЖЕРЕЛА (лише ці; ключі не потрібні)
-- Є-Data (Казначейство): GET https://api.spending.gov.ua/api/v2/api/transactions/?payers_edrpous=<ЄДРПОУ>&startdate=DD-MM-YYYY&enddate=DD-MM-YYYY (або recipt_edrpous=). Фільтр kpk= працює лише з однією датою. Не більше 2 запитів на секунду: за перевищення API блокує IP. Казначейство платить і в суботу.
+- Є-Data (Казначейство): GET https://api.spending.gov.ua/api/v2/api/transactions/?payers_edrpous=<ЄДРПОУ>&startdate=YYYY-MM-DD&enddate=YYYY-MM-DD (або recipt_edrpous=). Фільтр kpk= працює лише з однією датою. Не більше 2 запитів на секунду: за перевищення API блокує IP. Казначейство платить і в суботу.
 - Відкритий бюджет: https://openbudget.gov.ua (касове виконання місцевих бюджетів за програмами 8410 і 8420; держбюджет за КПКВК). Касові суми накопичувальні з початку року: для неповного року порівнюй за ті самі місяці.
 - Prozorro: https://prozorro.gov.ua/tender/<tenderID> (не більше 1 запиту на секунду).
 - Атлас медіа: https://atlas.promedia.report/data/media-directory.json і сторінки /media/<id>.

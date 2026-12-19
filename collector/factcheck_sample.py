@@ -36,10 +36,6 @@ def money(v):
     return f"{v:,.2f}".replace(",", " ").replace(".", ",") + " грн"
 
 
-def ddmmyyyy(d):
-    return dt.date.fromisoformat(d).strftime("%d-%m-%Y")
-
-
 def build(data, seed):
     rnd = random.Random(seed)
     out = []
@@ -96,8 +92,8 @@ def build(data, seed):
         pe = p[8] if len(p) > 8 else None
         add("agency_payment", f"{date} {payer} заплатив отримувачу «{rec}» {money(amt)} (КПКВК {kpk}, КЕКВ {kekv})",
             amt, "api.spending.gov.ua",
-            (f"transactions/?payers_edrpous={pe}&startdate={ddmmyyyy(date)}&enddate={ddmmyyyy(date)}" if pe else
-             f"Платежі КПКВК {kpk} за {date}: transactions/?kpk={kpk}&startdate={ddmmyyyy(date)}&enddate={ddmmyyyy(date)}")
+            (f"transactions/?payers_edrpous={pe}&startdate={date}&enddate={date}" if pe else
+             f"Платежі КПКВК {kpk} за {date}: transactions/?kpk={kpk}&startdate={date}&enddate={date}")
             + "; знайти платіж із цим отримувачем і сумою.", date=date, kpk=kpk, payer_edrpou=pe,
             recipient_edrpou=p[9] if len(p) > 9 else None, payment_id=p[7] if len(p) > 7 else None)
 
@@ -115,10 +111,10 @@ def build(data, seed):
         date, cp, amt, kekv = p[:4]
         if o["role"] == "service":
             st = f"{date} «{cp}» заплатив організації {o['name']} (ЄДРПОУ {o['edrpou']}) {money(amt)}"
-            q = f"transactions/?recipt_edrpous={o['edrpou']}&startdate={ddmmyyyy(date)}&enddate={ddmmyyyy(date)}"
+            q = f"transactions/?recipt_edrpous={o['edrpou']}&startdate={date}&enddate={date}"
         else:
             st = f"{date} {o['name']} (ЄДРПОУ {o['edrpou']}) заплатив «{cp}» {money(amt)} (КЕКВ {kekv})"
-            q = f"transactions/?payers_edrpous={o['edrpou']}&startdate={ddmmyyyy(date)}&enddate={ddmmyyyy(date)}"
+            q = f"transactions/?payers_edrpous={o['edrpou']}&startdate={date}&enddate={date}"
         add("org_payment", st, amt, "api.spending.gov.ua", q + "; знайти платіж із цим контрагентом і сумою.",
             edrpou=o["edrpou"], date=date)
 
@@ -143,8 +139,8 @@ def build(data, seed):
     for lvl, r, date, payer, amt, det, pe in pick(cov_rows, TYPES["coverage_payment"]):
         add("coverage_payment", f"{date} {payer} заплатив «{r['name']}» {money(amt)}; сайт відносить цей платіж до видатків органів влади на висвітлення діяльності або рекламу",
             amt, "api.spending.gov.ua",
-            (f"transactions/?recipt_edrpous={r['key']}&startdate={ddmmyyyy(date)}&enddate={ddmmyyyy(date)}" if str(r.get("key", "")).isdigit() else
-             f"transactions/?payers_edrpous={pe}&startdate={ddmmyyyy(date)}&enddate={ddmmyyyy(date)}")
+            (f"transactions/?recipt_edrpous={r['key']}&startdate={date}&enddate={date}" if str(r.get("key", "")).isdigit() else
+             f"transactions/?payers_edrpous={pe}&startdate={date}&enddate={date}")
             + ". Перевірити суму й платника, а потім оцінити за призначенням платежу, чи це медійні витрати за визначенням із методології (окреме поле media_fit).",
             date=date, purpose=det, level=lvl)
 
