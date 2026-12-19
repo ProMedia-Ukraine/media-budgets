@@ -11,6 +11,10 @@ on:
         description: 'Зібрати свіжі дані з API (інакше лише розгорнути)'
         type: boolean
         default: true
+      publish:
+        description: 'Після успішного контролю якості оновити робочий сайт (лише з погодження людини)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -355,6 +359,6 @@ jobs:
 
   deploy:
     needs: [qa]
-    if: always() && needs.qa.result == 'success'
+    if: always() && needs.qa.result == 'success' && (github.event_name == 'schedule' || inputs.publish)
     uses: ./.github/workflows/deploy.yml
     secrets: inherit

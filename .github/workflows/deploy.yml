@@ -1,12 +1,8 @@
 name: Розгортання budgets.promedia.report
 
+# Робочий сайт оновлюється ЛИШЕ явно: вручну (Run workflow) після погодження людиною
+# або з щомісячного оновлення після успішного контролю якості. Пуш у main сам по собі нічого не публікує.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'widget/**'
-      - 'wrangler.toml'
-      - '.github/workflows/deploy.yml'
   workflow_dispatch:
   workflow_call:
 
