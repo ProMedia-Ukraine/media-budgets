@@ -101,6 +101,14 @@ def load_atlas():
             if e:
                 nm = re.split(r",| та графічн| частково| на фоні", (m.get("names") or [""])[0])[0].strip()
                 by_code[e["code"].zfill(8)].append({"id": m["id"], "name": nm})
+    # Картки Атласу мають власні ідентифікатори, і кілька записів реєстру однієї компанії зведено в одну картку:
+    # переводимо на картки, що справді існують, без дублікатів (atlas_links.py).
+    try:
+        from atlas_links import remap
+        by_code = defaultdict(list, {c: remap(v) for c, v in by_code.items()})
+        by_code = defaultdict(list, {c: v for c, v in by_code.items() if v})
+    except Exception as ex:  # noqa
+        print(f"Довідник карток Атласу недоступний: {ex}", file=sys.stderr)
     return by_code
 
 
@@ -180,7 +188,8 @@ def main():
         yd["total"] += amt; yd["cats"][cat] += amt; yd["monthly"][m] += amt
         o.setdefault("kekv", defaultdict(float))[(y, str(t.get("kekv") or ""))] += amt
         if True:  # усі платежі, як їх публікує Є-Data, включно з зарплатними, податковими й виплатами фізособам
-            cp = clean_name(rname)
+            # контрагент — інша сторона платежу: для надавача послуг це платник, для інших — отримувач
+            cp = clean_name(pname) if cat == "services" else clean_name(rname)
             det = re.sub(r"^[*0-9/;,\s]*(\d{7}[;,]\s*\d{4}[;,]?)?\s*", "", t.get("payment_details") or "")
             # [дата, контрагент, сума, КЕКВ, категорія, призначення, id платежу в Є-Data, ЄДРПОУ платника, ЄДРПОУ отримувача]
             o.setdefault("pay", []).append([t["trans_date"][:10], cp, round(amt, 2), str(t.get("kekv") or ""), CAT_NAMES.get(cat, cat), det[:200],
@@ -212,7 +221,7 @@ def main():
             "years": years,
             "counterparties": [{"name": c["name"], "amount": round(c["amount"], 2), "n": c["n"]} for c in cps if c["amount"] > 0],
             "payers": [{"name": p["name"], "amount": round(p["amount"], 2)} for p in payers],
-            "atlas": [] if e.startswith("name:") else [{"id": a["id"], "name": a["name"], "url": ATLAS_MEDIA_URL.format(id=a["id"])} for a in atlas.get(e, [])][:5],
+            "atlas": [] if e.startswith("name:") else [{"id": a["id"], "name": a["name"], "city": a.get("city"), "url": a.get("url") or ATLAS_MEDIA_URL.format(id=a["id"])} for a in atlas.get(e, [])][:5],
         })
     out_orgs.sort(key=lambda o: -sum(y["total"] for y in o["years"].values()))
     if args.details_dir:
@@ -220,7 +229,7 @@ def main():
         os.makedirs(args.details_dir, exist_ok=True)
         for oo in out_orgs:
             src = orgs.get(oo["edrpou"]) or {}
-            pays = sorted(src.get("pay", []), key=lambda p: (p[0]), reverse=True)[:1500]
+            pays = sorted(src.get("pay", []), key=lambda p: (p[0]), reverse=True)[:20000]
             kek = defaultdict(dict)
             for (y, k), v in (src.get("kekv") or {}).items():
                 kek[y][k] = round(v, 2)
