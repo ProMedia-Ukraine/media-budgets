@@ -48,7 +48,7 @@ CONTRACT = re.compile(r"(?:дог\w*\.?|договор\w*|д-р)\s*№?\s*([\w/.
 
 import sys  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from recipients import is_person  # noqa: E402
+from recipients import is_person, BANK_RE  # noqa: E402
 
 
 def ld(path):
@@ -184,6 +184,11 @@ def main():
         for p in pays:
             cp, amt, det = p[1], p[2], p[5] if len(p) > 5 else ""
             if amt < PERSON_SPECIAL or ORG_MARK.search(cp or "") or not is_person(cp or ""):
+                continue
+            # Не фізособа: 8-значний код ЄДРПОУ отримувача означає юридичну особу (банк, компанію) —
+            # напр. зарплата, перерахована на ПриватБанк для карток працівників, або ТОВ, чия назва схожа на ПІБ.
+            rcode = (p[8] if len(p) > 8 else "") or ""
+            if BANK_RE.search(cp or "") or len(rcode.strip()) == 8:
                 continue
             if PERSON_PAY.search(det or ""):
                 add("person", f"{o['name']} → {cp}: {amt/1e3:.0f} тис. грн ({PERSON_PAY.search(det).group(0).lower()}…)",
