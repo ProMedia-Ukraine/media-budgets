@@ -141,6 +141,12 @@
     );
 
     const mapBox = el('div', { class: 'pmw-chart pmw-map' });
+    const mapTitle = el('h3');
+    const mapNote = el('p', { class: 'pmw-muted' });
+    const mapModeSeg = el('div', { class: 'pmw-seg', role: 'group', 'aria-label': 'Рівень карти' },
+      el('button', { 'data-mode': 'regions', onclick: () => { state.mapMode = 'regions'; renderMap(); } }, 'Області'),
+      el('button', { 'data-mode': 'hromady', onclick: () => { state.mapMode = 'hromady'; renderMap(); } }, 'Громади'));
+    let hromGeo = null, hromLoading = false;
     const legend = el('div', { class: 'pmw-legend' });
     const rankTitle = el('h3');
     const rankNote = el('p', { class: 'pmw-muted' });
@@ -151,7 +157,7 @@
     const stCard = el('section', { class: 'pmw-card', hidden: '' }, stTitle, stNote, stBox);
     root.append(stCard);
     const localGrid = el('div', { class: 'pmw-grid' },
-      el('section', { class: 'pmw-card' }, el('h3', null, 'Карта: видатки за областями, млн грн'), el('p', { class: 'pmw-muted' }, 'Натисніть на область, щоб побачити її громади. Київ позначено кружком.'), mapBox, legend),
+      el('section', { class: 'pmw-card' }, mapTitle, mapModeSeg, mapNote, mapBox, legend),
       el('section', { class: 'pmw-card' }, rankTitle, rankNote, rankBox)
     );
     root.append(localGrid);
@@ -224,6 +230,7 @@
 
     // ---------- рендер ----------
     function render() {
+      root.dispatchEvent(new CustomEvent('pmw:render', { detail: { level: state.level, year: state.year, region: state.region } }));
       yearSeg.querySelectorAll('button').forEach((b) => {
         b.setAttribute('aria-pressed', String(b.dataset.year === state.year));
         const y = b.dataset.year; b.textContent = lastMonth(y) >= 12 ? y : y + ' (січ–' + MONTHS[lastMonth(y) - 1] + ')';
@@ -305,9 +312,59 @@
       }
     }
 
+    function renderHromady() {
+      const y = state.year;
+      mapTitle.textContent = 'Карта громад: видатки на медіа, ' + periodLabel(y);
+      mapNote.textContent = 'Видатки бюджету кожної громади за кодом 0830 (у великих містах разом із бюджетами районів міста). Обласні й районні бюджети не мають території громади й на цій карті не показані. Натисніть на громаду, щоб побачити її бюджет.' + (state.region ? ' Показано: ' + (state.region === 'м. Київ' ? 'м. Київ' : state.region + ' область') + '.' : '');
+      if (!hromGeo) {
+        mapBox.replaceChildren(el('p', { class: 'pmw-muted' }, 'Завантаження меж громад…'));
+        if (!hromLoading && window.topojson) {
+          hromLoading = true;
+          const base = (root.dataset.data || 'data/media.json').replace(/media\.json(\?.*)?$/, '');
+          fetch(base + 'hromady.topo.json').then((r) => r.json()).then((t) => { hromGeo = topojson.feature(t, t.objects.hromady); renderHromady(); })
+            .catch(() => mapBox.replaceChildren(el('p', { class: 'pmw-err' }, 'Не вдалося завантажити межі громад.')));
+        }
+        return;
+      }
+      const val = (f) => (f.properties.b ? f.properties.b.split(',') : []).reduce((a, c) => a + (byCode.get(c) ? sumMonths(byCode.get(c).years[y]) : 0), 0);
+      const reg = (f) => { const c = (f.properties.b || '').split(',')[0]; return c && byCode.get(c) ? byCode.get(c).region : null; };
+      const feats = hromGeo.features.filter((f) => !state.region || reg(f) === state.region);
+      const fc = { type: 'FeatureCollection', features: feats };
+      const w = mapBox.clientWidth || 600, h = Math.max(240, Math.round(w * (state.region ? 0.8 : 0.66)));
+      mapBox.replaceChildren();
+      const proj = d3.geoMercator().fitSize([w, h], fc);
+      const path = d3.geoPath(proj);
+      const vals = feats.map(val);
+      const op = d3.scaleLog().domain([1e4, Math.max(d3.max(vals) || 1, 1e6)]).range([0.12, 1]).clamp(true);
+      const svg = d3.select(mapBox).append('svg').attr('width', w).attr('height', h).attr('role', 'img').attr('aria-label', 'Карта видатків громад на медіа, ' + periodLabel(y));
+      const tip = d3.select(mapBox).append('div').attr('class', 'pmw-tip').style('display', 'none');
+      svg.append('g').selectAll('path').data(feats).join('path').attr('d', path)
+        .style('fill', (f) => (val(f) > 0 ? 'var(--pmw-accent)' : 'var(--pmw-bg)')).style('fill-opacity', (f) => (val(f) > 0 ? op(val(f)) : 1))
+        .style('stroke', (f) => (state.budget && (f.properties.b || '').split(',').includes(state.budget) ? 'var(--pmw-fg)' : 'var(--pmw-line)'))
+        .style('stroke-width', (f) => (state.budget && (f.properties.b || '').split(',').includes(state.budget) ? 2 : 0.4)).style('cursor', 'pointer')
+        .on('mousemove', (ev, f) => {
+          const box = mapBox.getBoundingClientRect(), v = val(f);
+          tip.style('display', 'block').html('');
+          tip.append('b').text(f.properties.n);
+          tip.append('span').text((reg(f) || '') + ' · ' + (v ? fmtMoney(v) : 'видатків на медіа немає'));
+          let x = ev.clientX - box.left + 12; const tw = tip.node().offsetWidth; if (x + tw > w) x = x - tw - 24;
+          tip.style('left', Math.max(0, x) + 'px').style('top', (ev.clientY - box.top + 12) + 'px');
+        })
+        .on('mouseleave', () => tip.style('display', 'none'))
+        .on('click', (ev, f) => { const c = (f.properties.b || '').split(',')[0]; const b = c && byCode.get(c); if (b) pick(b); });
+      legend.replaceChildren();
+      [[1e4, 'до 10 тис.'], [1e5, '0,1 млн'], [1e6, '1 млн+']].forEach(([v, t]) => { const sw = el('i', { class: 'pmw-sw' }); sw.style.background = 'var(--pmw-accent)'; sw.style.opacity = op(v); legend.append(el('span', null, sw, t)); });
+      const sw = el('i', { class: 'pmw-sw' }); sw.style.background = 'var(--pmw-bg)'; sw.style.border = '1px solid var(--pmw-line)';
+      legend.append(el('span', null, sw, 'немає видатків'), el('span', null, 'Межі: © учасники OpenStreetMap (ODbL), реєстр КАТОТТГ'));
+    }
+
     function colorOpacity(max) { return d3.scaleLog().domain([1e5, Math.max(max, 1e6)]).range([0.12, 1]).clamp(true); }
 
     function renderMap() {
+      mapModeSeg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === (state.mapMode || 'regions'))));
+      if (state.mapMode === 'hromady') return renderHromady();
+      mapTitle.textContent = 'Карта: видатки за областями, млн грн';
+      mapNote.textContent = 'Натисніть на область, щоб побачити її громади. Київ позначено кружком.';
       const y = state.year, rt = regionTotals(y);
       const w = mapBox.clientWidth || 600, h = Math.max(240, Math.round(w * 0.66));
       mapBox.replaceChildren();
@@ -459,7 +516,7 @@
         el('div', { class: 'pmw-table-wrap' }, el('table', { class: 'pmw-table' }, el('tbody', null, o.counterparties.map((c) => el('tr', null, el('td', null, c.name), el('td', null, fmtMoney(c.amount)), el('td', { class: 'pmw-muted' }, c.n + ' плат.'))))))));
       if (o.detail) {
         const payBox = el('div', { class: 'pmw-pay' }, el('p', { class: 'pmw-muted' }, 'Завантаження платежів…'));
-        orgBox.append(el('div', null, el('h3', null, 'Усі платежі (крім зарплати й податків)'), payBox));
+        orgBox.append(el('div', null, el('h3', null, 'Усі платежі'), payBox));
         const base = (root.dataset.data || 'data/media.json').replace(/media\.json(\?.*)?$/, '');
         fetch(base + 'orgs/' + o.detail + '.json').then((r) => r.json()).then((d) => {
           if (state.org !== o.edrpou) return;

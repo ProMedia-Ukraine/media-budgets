@@ -122,3 +122,17 @@ a.pmw-btn { text-decoration: none; display: inline-block; }
 .pmw-paytable td:nth-child(2) { text-align: left; }
 .pmw-paytable td:first-child { white-space: nowrap; }
 .pmw-paytable td div { font-size: 12px; margin-top: 2px; }
+
+/* додаткові розділи: відомства, органи влади, сигнали */
+.pmw-tabs { flex-wrap: wrap; margin: 12px 0; }
+.pmw-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 14px; }
+.pmw-chipbtn { font: inherit; font-size: 13px; padding: 6px 12px; border: 1px solid var(--pmw-line); border-radius: 999px; background: var(--pmw-bg); color: var(--pmw-fg); cursor: pointer; }
+.pmw-chipbtn[aria-pressed="true"] { background: var(--pmw-fg); color: var(--pmw-bg); border-color: var(--pmw-fg); }
+.pmw-signals { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.pmw-signal { border: 1px solid var(--pmw-line); border-left: 4px solid var(--pmw-accent-soft); border-radius: 8px; padding: 10px 14px; background: var(--pmw-bg); }
+.pmw-signal b { display: block; font-size: 15px; line-height: 1.35; margin: 2px 0 4px; }
+.pmw-signal p { margin: 0 0 4px; font-size: 14px; line-height: 1.45; }
+.pmw-sigtype { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--pmw-muted); }
+.pmw-sig-concentration, .pmw-sig-split, .pmw-sig-person { border-left-color: #ffac33; }
+.pmw-sub { margin: 10px 0 14px; }
+.pmw-sub summary { cursor: pointer; font-weight: 600; }
