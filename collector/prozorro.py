@@ -11,6 +11,8 @@
   python prozorro.py --since 2025-01-01 --out ../widget/data/prozorro.json
 """
 import argparse
+import threading
+import urllib.error
 import json
 import os
 import re
@@ -57,14 +59,36 @@ def buyer_type(name):
     return "Інші"
 
 
-def call(kind, q, tries=4):
+_lock = threading.Lock()
+_next = [0.0]
+RATE = float(os.environ.get("PROZORRO_RATE", "2"))  # запитів на секунду на весь процес
+
+
+def _throttle():
+    with _lock:
+        now = time.monotonic()
+        t = max(now, _next[0])
+        _next[0] = t + 1.0 / RATE
+    time.sleep(max(0.0, t - time.monotonic()))
+
+
+def call(kind, q, tries=6):
     url = SEARCH.format(kind=kind, q=urllib.parse.urlencode(q))
     last = None
     for i in range(tries):
+        _throttle()
         try:
             req = urllib.request.Request(url, data=b"{}", headers={"User-Agent": "Mozilla/5.0 (ProMedia media-budgets)", "Content-Type": "application/json"})
             with urllib.request.urlopen(req, timeout=60) as r:
                 return json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            last = e
+            # 429: портал просить сповільнитися — чекаємо довше й притримуємо всі потоки
+            wait = int(e.headers.get("Retry-After") or 0) or (30 * (i + 1) if e.code == 429 else 3 * (i + 1))
+            if e.code == 429:
+                with _lock:
+                    _next[0] = max(_next[0], time.monotonic() + wait)
+            time.sleep(wait)
         except Exception as e:  # noqa
             last = e
             time.sleep(3 * (i + 1))
@@ -93,7 +117,7 @@ def main():
     ap.add_argument("--since", default="2025-01-01")
     ap.add_argument("--out", default="../widget/data/prozorro.json")
     ap.add_argument("--cache-dir", default=".cache/prozorro")
-    ap.add_argument("--workers", type=int, default=6)
+    ap.add_argument("--workers", type=int, default=3)
     a = ap.parse_args()
     os.makedirs(a.cache_dir, exist_ok=True)
     today = date.today()

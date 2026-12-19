@@ -255,7 +255,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Кеш Prozorro
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: collector/.cache/prozorro
           key: prozorro-${{ github.run_id }}
@@ -265,6 +265,12 @@ jobs:
         run: |
           Y=$(date -u +%Y)
           python prozorro.py --since $((Y-1))-01-01 --out ../widget/data/prozorro.new.json
+      - name: Зберегти кеш Prozorro (навіть якщо збір не вдався)
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: collector/.cache/prozorro
+          key: prozorro-${{ github.run_id }}
       - name: Перевірити й опублікувати
         run: |
           python - <<'PY'
