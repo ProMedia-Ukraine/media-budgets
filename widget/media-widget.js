@@ -110,7 +110,7 @@
     const codeLabel = new Map(programs.map((p) => [p.code, progLabel(p)]));
     const selProgs = () => (state.budget && groups.get(state.budget)) || programs;
     function setLevel(lv) {
-      state.level = lv; state.region = null; state.budget = null; state.org = null; state.showAll = false;
+      state.level = lv; state.region = null; state.budget = null; state.org = null; state.showAll = false; state.rankAll = false; state.covAll = false;
       rec = lv === 'state' ? recSt : recLocal; orgs = rec ? rec.orgs : []; orgByE = new Map(orgs.map((o) => [o.edrpou, o]));
       render();
     }
@@ -426,6 +426,13 @@
       legend.append(el('span', null, sw, 'немає даних'));
     }
 
+    const RANK_TOP = 10, LIST_TOP = 5;
+    // Кнопка «показати всі / згорнути»; після згортання повертає до початку списку
+    function moreBtn(open, n, label, toggle, box) {
+      return el('button', { class: 'pmw-btn pmw-more', 'aria-expanded': String(!!open), onclick: () => { toggle(); if (open && box) box.scrollIntoView({ behavior: 'smooth', block: 'start' }); } },
+        open ? 'Згорнути ▴' : label + ' (' + n + ') ▾');
+    }
+
     function renderRank() {
       const y = state.year, L = lastMonth(y), prevY = String(Number(y) - 1), hasPrev = years.includes(prevY);
       rankBox.replaceChildren();
@@ -446,17 +453,18 @@
       rows.sort((a, b) => b.v - a.v);
       const tbl = el('table', { class: 'pmw-table' },
         el('thead', null, el('tr', null, el('th', null, state.region ? 'Бюджет' : 'Область'), el('th', null, 'Млн грн'), el('th', null, hasPrev ? 'Зміна' : ''))),
-        el('tbody', null, rows.map((r) => {
+        el('tbody', null, rows.slice(0, state.rankAll ? 1000 : RANK_TOP).map((r) => {
           const tr = el('tr', { class: 'pmw-click', tabindex: '0' },
             el('td', null, r.name),
             el('td', null, fmtM(r.v)),
             el('td', { class: r.ch == null ? '' : r.ch >= 0 ? 'pmw-up' : 'pmw-down' }, r.ch == null ? '—' : fmtPct(r.ch)));
-          const go = () => { if (state.region) { state.budget = r.key; input.value = shortName(byCode.get(r.key).name); } else { state.region = r.key; state.budget = null; } render(); };
+          const go = () => { if (state.region) { state.budget = r.key; input.value = shortName(byCode.get(r.key).name); } else { state.region = r.key; state.budget = null; state.rankAll = false; state.showAll = false; } render(); };
           tr.addEventListener('click', go); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
           return tr;
         })));
       if (!rows.length) rankBox.append(el('p', { class: 'pmw-muted' }, 'Видатків на медіа за цей період не знайдено.'));
       else rankBox.append(el('div', { class: 'pmw-table-wrap' }, tbl));
+      if (rows.length > RANK_TOP) rankBox.append(moreBtn(state.rankAll, rows.length, state.region ? 'Усі бюджети' : 'Усі області', () => { state.rankAll = !state.rankAll; renderRank(); }, rankBox));
       if (hasPrev && L < 12) rankBox.append(el('p', { class: 'pmw-note' }, 'Зміна — порівняно з січнем–' + MONTHS_GEN[L - 1] + ' ' + prevY + ' року.'));
     }
 
@@ -488,16 +496,16 @@
       if (!list.length) { recBox.append(el('p', { class: 'pmw-muted' }, 'Платежів за цей період не знайдено.')); return; }
       const max = orgTotal(list[0], y);
       const ul = el('div', { class: 'pmw-reclist' });
-      list.slice(0, state.showAll ? 500 : 15).forEach((o) => {
+      list.slice(0, state.showAll ? 500 : LIST_TOP).forEach((o) => {
         const v = orgTotal(o, y);
         const bar = el('i', { class: 'pmw-recbar' }); bar.style.width = Math.max(1, v / max * 100) + '%';
         const row = el('button', { class: 'pmw-recrow' + (state.org === o.edrpou ? ' on' : ''), onclick: () => { state.org = state.org === o.edrpou ? null : o.edrpou; renderRecipients(); renderOrg(); orgBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } },
-          el('span', { class: 'pmw-recname' }, o.name, el('small', null, ({ media: 'медіа, що отримує фінансування', payer: 'платник за програмами медіа (8410/8420)', service: 'надавач медійних послуг' }[o.role] || '') + (isState() ? ' · ' + (codeLabel.get(o.budget) || o.budget) : o.region ? ' · ' + o.region : '') + (o.masked ? '' : ' · ЄДРПОУ ' + o.edrpou) + (o.atlas.length ? ' · в Атласі медіа' : ''))),
+          el('span', { class: 'pmw-recname' }, o.name, el('small', null, ({ media: 'медіа', payer: 'платник за програмами медіа', service: 'надавач медійних послуг' }[o.role] || '') + (isState() ? ' · ' + (codeLabel.get(o.budget) || o.budget) : o.region ? ' · ' + o.region : ''))),
           el('span', { class: 'pmw-recval' }, fmtMoney(v)), bar);
         ul.append(row);
       });
       recBox.append(ul);
-      if (list.length > 15) recBox.append(el('button', { class: 'pmw-btn', onclick: () => { state.showAll = !state.showAll; renderRecipients(); } }, state.showAll ? 'Згорнути' : 'Показати всіх (' + list.length + ')'));
+      if (list.length > LIST_TOP) recBox.append(moreBtn(state.showAll, list.length, 'Усі отримувачі', () => { state.showAll = !state.showAll; renderRecipients(); }, recBox));
     }
     function renderOrg() {
       orgBox.replaceChildren();
@@ -627,7 +635,7 @@
       if (!list.length) { covBox.append(el('p', { class: 'pmw-muted' }, 'Таких платежів за цей період не знайдено.')); return; }
       const max = covTotal(list[0], y);
       const ul = el('div', { class: 'pmw-reclist' });
-      list.slice(0, state.covAll ? 1000 : 15).forEach((r) => {
+      list.slice(0, state.covAll ? 1000 : LIST_TOP).forEach((r) => {
         const v = covTotal(r, y);
         const bar = el('i', { class: 'pmw-recbar' }); bar.style.width = Math.max(1, v / max * 100) + '%';
         const np = r.payers.length;
@@ -636,7 +644,7 @@
           el('span', { class: 'pmw-recval' }, fmtMoney(v)), bar));
       });
       covBox.append(ul);
-      if (list.length > 15) covBox.append(el('button', { class: 'pmw-btn', onclick: () => { state.covAll = !state.covAll; renderCoverage(); } }, state.covAll ? 'Згорнути' : 'Показати всіх (' + list.length + ')'));
+      if (list.length > LIST_TOP) covBox.append(moreBtn(state.covAll, list.length, 'Усі отримувачі', () => { state.covAll = !state.covAll; renderCoverage(); }, covBox));
     }
     function renderCovOrg() {
       covOrgBox.replaceChildren();
