@@ -124,20 +124,24 @@ def main():
         codes = sorted({c for ag in progs.values() for c, p in ag.items() if str(y) in p["years"]})
         d = date(y, 1, 1)
         while d.year == y and d < today:
-            jobs += [(c, d.isoformat()) for c in codes]  # усі дні: Казначейство платить і в суботу
+            # робочі дні — запит на кожну програму; вихідні — один запит «усі платежі за день» (Казначейство платить і в суботу)
+            jobs += [("*", d.isoformat())] if d.weekday() >= 5 else [(c, d.isoformat()) for c in codes]
             d += timedelta(days=1)
     print(f"Програм: {sum(len(v) for v in progs.values())}; запитів до Є-Data: {len(jobs)}", file=sys.stderr, flush=True)
 
+    codes_by_year = {y: {c for ag in progs.values() for c, p in ag.items() if str(y) in p["years"]} for y in a.years}
+
     def work(k, day):
-        cache = os.path.join(a.cache_dir, f"{k}_{day}.json")
+        cache = os.path.join(a.cache_dir, f"{'ALL' if k == '*' else k}_{day}.json")
         if os.path.exists(cache) and day < fresh_from:
             return json.load(open(cache, encoding="utf-8"))
-        data = http_json(f"{EDATA}?startdate={day}&enddate={day}&kpk={k}")
+        data = http_json(f"{EDATA}?startdate={day}&enddate={day}" + ("" if k == "*" else f"&kpk={k}"))
         if isinstance(data, dict):
             raise RuntimeError(f"{k} {day}: {data.get('errorMessage')}")
         if data and not {"payment_details", "recipt_name", "kekv", "amount", "budgetCode"} <= set(data[0]):
             raise SystemExit("ЗУПИНКА: Є-Data змінила формат відповіді")
-        rows = [{f: x.get(f) for f in KEEP} for x in data if str(x.get("budgetCode") or "") == STATE_BUDGET]
+        rows = [{f: x.get(f) for f in KEEP} for x in data if str(x.get("budgetCode") or "") == STATE_BUDGET
+                and (k != "*" or str(x.get("kpk") or "") in codes_by_year[int(day[:4])])]
         json.dump(rows, open(cache, "w", encoding="utf-8"), ensure_ascii=False)
         return rows
 
@@ -149,6 +153,10 @@ def main():
             try:
                 txs.extend(f.result())
             except Exception as e:  # noqa
+                if type(e).__name__ == "Blocked":  # портал обмежив доступ: зупиняємось, а не тиснемо далі
+                    print(str(e), file=sys.stderr)
+                    ex.shutdown(wait=False, cancel_futures=True)
+                    sys.exit(3)
                 errors.append(str(e))
             if done % 2000 == 0:
                 print(f"  {done}/{len(jobs)}", file=sys.stderr, flush=True)

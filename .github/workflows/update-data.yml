@@ -95,8 +95,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Кеш платежів Є-Data
-        uses: actions/cache@v4
+      - name: Кеш платежів Є-Data (відновити)
+        uses: actions/cache/restore@v4
         with:
           path: |
             collector/.cache/edata
@@ -112,6 +112,14 @@ jobs:
           python edata.py --years $((Y-1)) $Y --workers 12 --kpk-from-state ../widget/data/state.json --out ../edata-state-raw.json
           python recipients.py --raw ../edata-state-raw.json --state ../widget/data/state.json --out ../widget/data/recipients-state.new.json --details-dir ../widget/data/orgs
           python coverage.py --years $((Y-1)) $Y --workers 12 --media ../widget/data/media.json --out ../widget/data/coverage.new.json
+      - name: Кеш платежів Є-Data (зберегти навіть після збою)
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            collector/.cache/edata
+            collector/.cache/coverage
+          key: edata-${{ github.run_id }}
       - name: Перевірити (покриття видатків за звітами бюджетів)
         working-directory: collector
         run: |
@@ -162,7 +170,7 @@ jobs:
     needs: update
     if: always() && (needs.update.result == 'success' || needs.update.result == 'skipped')
     runs-on: ubuntu-latest
-    timeout-minutes: 330
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
         with:
@@ -170,8 +178,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Кеш платежів органів держвлади
-        uses: actions/cache@v4
+      - name: Кеш платежів органів держвлади (відновити)
+        uses: actions/cache/restore@v4
         with:
           path: |
             collector/.cache/coverage-state
@@ -182,8 +190,16 @@ jobs:
         working-directory: collector
         run: |
           Y=$(date -u +%Y)
-          python state_coverage.py --years $((Y-1)) $Y --workers 16 --state ../widget/data/state.json --out ../widget/data/coverage-state.new.json
+          python state_coverage.py --years $((Y-1)) $Y --workers 8 --state ../widget/data/state.json --out ../widget/data/coverage-state.new.json
           python agencies.py --years $((Y-1)) $Y --workers 8 --out ../widget/data/agencies.new.json --details-dir ../widget/data/agencies
+      - name: Кеш платежів органів держвлади (зберегти навіть після збою, щоб наступний запуск продовжив)
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            collector/.cache/coverage-state
+            collector/.cache/agencies
+          key: statebodies-${{ github.run_id }}
       - name: Перевірити (звірка платежів відомств із касовими видатками)
         working-directory: collector
         run: |

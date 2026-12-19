@@ -62,13 +62,47 @@ def is_media_payment(t):
     return bool(STRONG.search(d)) or (bool(MEDIA_RECIP.search(r)) and bool(re.search(r"(інформаційн|iнформацiйн)\w*\s+(послуг|продукц|матер)", d, re.I)))
 
 
-def http_json(url, tries=3):
+import threading  # noqa: E402
+
+# Спільний на всі потоки ліміт частоти запитів до державних API: не більше RATE запитів на секунду.
+# 19.12.2026 Є-Data тимчасово обмежила доступ для нашої адреси після надто частих паралельних запитів —
+# відтоді збирачі запитують дбайливо, а на 403/429 роблять паузу й зупиняються, якщо обмеження не знімають.
+RATE = float(os.environ.get("EDATA_RATE", "6"))
+_lock, _next = threading.Lock(), [0.0]
+
+
+class Blocked(RuntimeError):
+    pass
+
+
+def _wait_turn():
+    with _lock:
+        now = time.monotonic()
+        t = max(now, _next[0])
+        _next[0] = t + 1.0 / RATE
+    if t > now:
+        time.sleep(t - now)
+
+
+def http_json(url, tries=4):
+    """Запит до API з повторами. Короткий тайм-аут для звичайних запитів і довший для «усіх платежів за день»."""
+    import urllib.error
     last = None
+    long = "kpk=" not in url and "edrpous=" not in url
     for i in range(tries):
+        _wait_turn()
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "ProMedia-media-budgets/1.0"})
-            with urllib.request.urlopen(req, timeout=90) as r:
+            req = urllib.request.Request(url, headers={"User-Agent": "ProMedia-media-budgets/1.0 (+https://budgets.promedia.report/methodology/)"})
+            with urllib.request.urlopen(req, timeout=300 if long else 30) as r:
                 return json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            last = e
+            if e.code in (403, 429):
+                if i == tries - 1:
+                    raise Blocked(f"Є-Data обмежила доступ (HTTP {e.code}). Збір зупинено, щоб не навантажувати портал; спробуйте пізніше.")
+                time.sleep(60 * (i + 1))
+                continue
+            time.sleep(3 * (i + 1))
         except Exception as e:  # noqa
             last = e
             time.sleep(3 * (i + 1))
@@ -117,6 +151,10 @@ def main():
             try:
                 rows.extend(f.result())
             except Exception as e:  # noqa
+                if type(e).__name__ == "Blocked":  # портал обмежив доступ: зупиняємось, а не тиснемо далі
+                    print(str(e), file=sys.stderr)
+                    ex.shutdown(wait=False, cancel_futures=True)
+                    sys.exit(3)
                 errors.append(str(e))
             if done % 1000 == 0:
                 print(f"  {done}/{len(jobs)}", file=sys.stderr)

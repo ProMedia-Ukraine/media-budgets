@@ -104,34 +104,57 @@ def main():
     st = json.load(open(a.state, encoding="utf-8"))
     skip = {p["code"] for p in st["programs"]}
     progs = {y: programs(y, skip) for y in a.years}
+    # Робочі дні — запит на кожну програму; вихідні — ОДИН запит «усі платежі за день» (у вихідні їх мало,
+    # але Казначейство теж працює, особливо наприкінці року), далі розкладаємо за програмами самі.
     jobs = []
     for y in a.years:
         d = date(y, 1, 1)
         while d.year == y and d < today:
-            if not a.since or d.isoformat() >= a.since:  # Казначейство проводить платежі й у вихідні (наприклад, 27.12.2025)
-                for k in progs[y]:
-                    jobs.append((k, d.isoformat()))
+            if not a.since or d.isoformat() >= a.since:
+                if d.weekday() >= 5:
+                    jobs.append(("*", d.isoformat()))
+                else:
+                    for k in progs[y]:
+                        jobs.append((k, d.isoformat()))
             d += timedelta(days=1)
     print(f"Програм: {', '.join(f'{y}: {len(p)}' for y, p in progs.items())}; запитів: {len(jobs)}", file=sys.stderr)
 
     atlas = atlas_codes()
     print(f"Медіа з Атласу за ЄДРПОУ: {len(atlas)}", file=sys.stderr)
 
+    def keep(rows):
+        # у кеш — лише кандидати (широкий фільтр або медійний отримувач), щоб кеш не важив гігабайти
+        return [x for x in rows if BROAD.search((x.get("payment_details") or "") + " " + (x.get("recipt_name") or ""))
+                or MEDIA_RECIP.search(x.get("recipt_name") or "") or str(x.get("recipt_edrpou") or "") in atlas]
+
+    def fetch(url, what):
+        data = http_json(url)
+        if isinstance(data, dict):
+            raise RuntimeError(f"{what}: {data.get('errorMessage')}")
+        if data and not {"payment_details", "recipt_name", "kekv", "amount", "budgetCode", "kpk"} <= set(data[0]):
+            raise SystemExit("ЗУПИНКА: Є-Data змінила формат відповіді")
+        return [x for x in data if str(x.get("budgetCode") or "") == STATE_BUDGET]
+
     def work(k, day):
+        if k == "*":
+            cache = os.path.join(a.cache_dir, f"ALL_{day}.json")
+            if os.path.exists(cache) and day < fresh_from:
+                return json.load(open(cache, encoding="utf-8"))
+            wanted = set(progs[int(day[:4])])
+            by = defaultdict(list)
+            for x in fetch(f"{API}?startdate={day}&enddate={day}", f"* {day}"):
+                if str(x.get("kpk") or "") in wanted:
+                    by[str(x["kpk"])].append(x)
+            res = {kk: {"n": len(v), "sum": round(sum(float(x.get("amount") or 0) for x in v), 2),
+                        "rows": keep([{f: x.get(f) for f in KEEP} for x in v])} for kk, v in by.items()}
+            json.dump(res, open(cache, "w", encoding="utf-8"), ensure_ascii=False)
+            return res
         cache = os.path.join(a.cache_dir, f"{k}_{day}.json")
         if os.path.exists(cache) and day < fresh_from:
             return json.load(open(cache, encoding="utf-8"))
-        data = http_json(f"{API}?startdate={day}&enddate={day}&kpk={k}")
-        if isinstance(data, dict):
-            raise RuntimeError(f"{k} {day}: {data.get('errorMessage')}")
-        if data and not {"payment_details", "recipt_name", "kekv", "amount", "budgetCode"} <= set(data[0]):
-            raise SystemExit("ЗУПИНКА: Є-Data змінила формат відповіді")
-        data = [x for x in data if str(x.get("budgetCode") or "") == STATE_BUDGET]
+        data = fetch(f"{API}?startdate={day}&enddate={day}&kpk={k}", f"{k} {day}")
         res = {"n": len(data), "sum": round(sum(float(x.get("amount") or 0) for x in data), 2),
-               "rows": [{f: x.get(f) for f in KEEP} for x in data]}
-        # у кеш — лише кандидати (широкий фільтр або медійний отримувач), щоб кеш не важив гігабайти
-        res["rows"] = [x for x in res["rows"] if BROAD.search((x.get("payment_details") or "") + " " + (x.get("recipt_name") or ""))
-                       or MEDIA_RECIP.search(x.get("recipt_name") or "") or str(x.get("recipt_edrpou") or "") in atlas]
+               "rows": keep([{f: x.get(f) for f in KEEP} for x in data])}
         json.dump(res, open(cache, "w", encoding="utf-8"), ensure_ascii=False)
         return res
 
@@ -143,9 +166,14 @@ def main():
             k, d = futs[f]
             try:
                 res = f.result()
-                rows.extend(res["rows"])
-                s = scanned[(d[:4], k)]; s[0] += res["n"]; s[1] += res["sum"]
+                for kk, r in (res.items() if k == "*" else [(k, res)]):
+                    rows.extend(r["rows"])
+                    s = scanned[(d[:4], kk)]; s[0] += r["n"]; s[1] += r["sum"]
             except Exception as e:  # noqa
+                if type(e).__name__ == "Blocked":  # портал обмежив доступ: зупиняємось, а не тиснемо далі
+                    print(str(e), file=sys.stderr)
+                    ex.shutdown(wait=False, cancel_futures=True)
+                    sys.exit(3)
                 errors.append(str(e))
             if done % 2000 == 0:
                 print(f"  {done}/{len(jobs)}", file=sys.stderr, flush=True)
