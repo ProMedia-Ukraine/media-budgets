@@ -294,7 +294,7 @@
       if (r) {
         const pn = new Map(cs.payers.map((p) => [p.edrpou, p]));
         detail.append(el('h3', null, r.name),
-          r.atlas ? el('p', null, 'В Атласі медіа: ', el('a', { href: 'https://atlas.promedia.report/media/' + r.atlas.id, target: '_blank', rel: 'noopener' }, r.atlas.name || r.atlas.id)) : null,
+          r.atlas ? el('p', null, 'В Атласі медіа: ', el('a', { href: r.atlas.url || ('https://atlas.promedia.report/media/' + r.atlas.id), target: '_blank', rel: 'noopener' }, r.atlas.name || r.atlas.id)) : null,
           el('h3', null, 'Хто платив (усі роки)'),
           table(null, r.payers.map(([e, v]) => [(pn.get(e) || {}).name || e, ((pn.get(e) || {}).head || ''), fmtMoney(v)])),
           el('h3', null, 'Найбільші платежі'),

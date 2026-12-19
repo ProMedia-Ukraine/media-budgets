@@ -292,6 +292,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Посилання на картки Атласу (офіційна відповідність media-directory.json)
+        working-directory: collector
+        run: python atlas_links.py --data ../widget/data
       - name: Перерахувати сигнали з опублікованих даних
         working-directory: collector
         run: python signals.py --data ../widget/data --out ../widget/data/signals.json
@@ -299,9 +302,9 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add widget/data/signals.json
+          git add widget/data/signals.json widget/data/recipients.json widget/data/recipients-state.json widget/data/coverage-state.json
           if git diff --cached --quiet; then echo "Без змін"; exit 0; fi
-          git commit -m "Сигнали: $(date -u +%Y-%m-%d)"
+          git commit -m "Сигнали й посилання на Атлас: $(date -u +%Y-%m-%d)"
           git pull --rebase origin main
           git push origin HEAD:main
 

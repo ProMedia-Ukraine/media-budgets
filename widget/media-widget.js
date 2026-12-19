@@ -505,31 +505,87 @@
       if (!o) return;
       const y = state.year;
       orgBox.append(el('div', null, el('h3', null, o.name), el('p', { class: 'pmw-muted' }, (o.masked ? 'ФОП або фізична особа (код приховано Казначейством)' : 'ЄДРПОУ ' + o.edrpou) + (o.budgetName ? ' · ' + shortName(o.budgetName) : '') + (o.region ? ' · ' + o.region : ''))));
-      if (o.atlas.length) orgBox.append(el('p', null, 'В Атласі медіа: ', ...o.atlas.map((a, i) => [i ? ', ' : '', el('a', { href: a.url, target: '_blank', rel: 'noopener' }, a.name || a.id)]).flat()));
+      const atl = o.atlas.filter((a, i, arr) => arr.findIndex((b) => b.url === a.url) === i);
+      if (atl.length) orgBox.append(el('p', null, 'В Атласі медіа: ', ...atl.map((a, i) => [i ? ', ' : '', el('a', { href: a.url, target: '_blank', rel: 'noopener' }, a.name || a.id), a.city ? ' (' + a.city + ')' : '']).flat()));
       const k = el('div', { class: 'pmw-kpis' });
       years.forEach((yy) => { if (o.years[yy]) { const n = o.years[yy].monthly.length; const gd = new Date(rec.generatedAt); k.append(el('div', { class: 'pmw-kpi' }, el('span', null, Number(yy) === gd.getUTCFullYear() ? yy + ', по ' + gd.toLocaleDateString('uk-UA') : n >= 12 ? yy + ' рік' : 'січень–' + MONTHS_GEN[n - 1] + ' ' + yy), el('b', null, fmtMoney(o.years[yy].total)))); } });
       orgBox.append(k);
       const yd = o.years[y];
+      const dataBase = (root.dataset.data || 'data/media.json').replace(/media\.json(\?.*)?$/, '');
+      const payP = o.detail ? fetch(dataBase + 'orgs/' + o.detail + '.json').then((r) => r.json()).catch(() => null) : Promise.resolve(null);
+      const self = (o.name || '').toLowerCase();
       if (yd) {
+        // «На що витрачено» за обраний рік; рядок розкривається до контрагентів, контрагент — до платежів
         const cats = Object.entries(yd.cats).sort((a, b) => b[1] - a[1]);
         const t = yd.total || 1;
-        const tbl = el('table', { class: 'pmw-table' }, el('thead', null, el('tr', null, el('th', null, (o.role !== 'service' ? 'На що витрачено, ' : 'Отримано, ') + y), el('th', null, 'Сума'), el('th', null, 'Частка'))),
-          el('tbody', null, cats.map(([c, v]) => el('tr', null, el('td', null, CAT[c] || c), el('td', null, fmtMoney(v)), el('td', null, Math.round(v / t * 100) + '%')))));
-        orgBox.append(el('div', { class: 'pmw-table-wrap' }, tbl));
+        const tb = el('tbody');
+        const caret = (open) => el('span', { class: 'pmw-caret', 'aria-hidden': 'true' }, open ? '▾' : '▸');
+        const payRows = (list) => el('table', { class: 'pmw-table pmw-paytable pmw-nested' }, el('tbody', null, list.slice(0, 200).map((p) => {
+          const u = edataUrl(p[0], p[7], p[8]);
+          return el('tr', null, el('td', null, new Date(p[0]).toLocaleDateString('uk-UA'), u ? el('div', null, el('a', { href: u, class: 'pmw-src', 'data-id': p[6] || '', target: '_blank', rel: 'noopener', title: 'Показати запис Казначейства (живий запит до Є-Data)' }, 'джерело')) : null),
+            el('td', null, el('div', { class: 'pmw-muted' }, p[5])), el('td', null, fmtMoney(p[2])));
+        }), list.length > 200 ? el('tr', null, el('td', { colspan: '3', class: 'pmw-muted' }, 'Показано 200 з ' + list.length + ' платежів; решту знайдете в пошуку платежів нижче.')) : null));
+        const openCat = (tr, label, v) => {
+          const nx = tr.nextElementSibling;
+          if (nx && nx.classList.contains('pmw-detrow')) { nx.remove(); tr.setAttribute('aria-expanded', 'false'); tr.firstChild.firstChild.replaceWith(caret(false)); return; }
+          tr.setAttribute('aria-expanded', 'true'); tr.firstChild.firstChild.replaceWith(caret(true));
+          const box = el('div', { class: 'pmw-det' }, el('p', { class: 'pmw-muted' }, 'Завантаження платежів…'));
+          tr.after(el('tr', { class: 'pmw-detrow' }, el('td', { colspan: '3' }, box)));
+          payP.then((d) => {
+            if (!d) { box.replaceChildren(el('p', { class: 'pmw-muted' }, 'Платежі цієї організації недоступні.')); return; }
+            const rows = d.payments.filter((p) => p[0].startsWith(y) && p[4] === label);
+            const by = new Map();
+            rows.forEach((p) => { const k = (o.role === 'service' && (p[1] || '').toLowerCase() === self) ? '—' : p[1]; if (!by.has(k)) by.set(k, []); by.get(k).push(p); });
+            const groups = Array.from(by.entries()).map(([k, ps]) => ({ k, ps, s: ps.reduce((a, p) => a + p[2], 0) })).sort((a, b) => b.s - a.s);
+            const sumRows = groups.reduce((a, g) => a + g.s, 0);
+            const inner = el('tbody');
+            groups.forEach((g) => {
+              const r = el('tr', { class: 'pmw-exp', tabindex: '0', role: 'button', 'aria-expanded': 'false' },
+                el('td', null, caret(false), ' ' + g.k, el('small', { class: 'pmw-muted' }, ' · ' + g.ps.length + ' плат.')), el('td', null, fmtMoney(g.s)), el('td', null, Math.round(g.s / (v || 1) * 100) + '%'));
+              const toggle = () => {
+                const n2 = r.nextElementSibling;
+                if (n2 && n2.classList.contains('pmw-detrow2')) { n2.remove(); r.setAttribute('aria-expanded', 'false'); r.firstChild.firstChild.replaceWith(caret(false)); return; }
+                r.setAttribute('aria-expanded', 'true'); r.firstChild.firstChild.replaceWith(caret(true));
+                r.after(el('tr', { class: 'pmw-detrow2' }, el('td', { colspan: '3' }, payRows(g.ps.sort((a, b) => (a[0] < b[0] ? 1 : -1))))));
+              };
+              r.addEventListener('click', (ev) => { if (!ev.target.closest('a')) toggle(); });
+              r.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggle(); } });
+              inner.append(r);
+            });
+            const parts = [el('table', { class: 'pmw-table pmw-nested' }, el('thead', null, el('tr', null, el('th', null, o.role === 'service' ? 'Хто платив, ' + y : 'Кому заплатили, ' + y), el('th', null, 'Сума'), el('th', null, 'Частка статті'))), inner)];
+            if (!rows.length) parts.unshift(el('p', { class: 'pmw-muted' }, 'Окремих платежів цієї статті за ' + y + ' рік у файлі немає.'));
+            else if (sumRows < v * 0.99) parts.push(el('p', { class: 'pmw-note' }, 'Деталізація неповна: у файлі платежів ' + fmtMoney(sumRows) + ' з ' + fmtMoney(v) + ' за цією статтею' + (d.paymentsTotal > d.payments.length ? ' (файл містить останні ' + d.payments.length.toLocaleString('uk-UA') + ' з ' + d.paymentsTotal.toLocaleString('uk-UA') + ' платежів)' : '') + '.'));
+            if (/зарплат/i.test(label)) parts.push(el('p', { class: 'pmw-note' }, 'Зарплату перераховують на банк однією сумою на всіх працівників, тому зарплату окремої людини з казначейських даних не видно.'));
+            box.replaceChildren(...parts);
+          });
+        };
+        cats.forEach(([c, v]) => {
+          const label = CAT[c] || c;
+          const tr = el('tr', { class: 'pmw-exp', tabindex: '0', role: 'button', 'aria-expanded': 'false', title: 'Розкрити: контрагенти й платежі' },
+            el('td', null, caret(false), ' ' + label), el('td', null, fmtMoney(v)), el('td', null, Math.round(v / t * 100) + '%'));
+          tr.addEventListener('click', () => openCat(tr, label, v));
+          tr.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openCat(tr, label, v); } });
+          tb.append(tr);
+        });
+        const tbl = el('table', { class: 'pmw-table' }, el('thead', null, el('tr', null, el('th', null, (o.role !== 'service' ? 'На що витрачено, ' : 'Отримано, ') + y), el('th', null, 'Сума'), el('th', null, 'Частка'))), tb);
+        orgBox.append(el('div', { class: 'pmw-table-wrap' }, tbl), o.detail ? el('p', { class: 'pmw-note' }, 'Натисніть на статтю, щоб побачити, кому саме й за що заплачено у ' + y + ' році.') : null);
+      } else orgBox.append(el('p', { class: 'pmw-muted' }, 'За ' + y + ' рік платежів цієї організації немає. Оберіть інший рік угорі.'));
+      if (!o.detail) {
+        if (o.payers.length) orgBox.append(el('div', null, el('h3', null, 'Хто платив (усі роки)'),
+          el('div', { class: 'pmw-table-wrap' }, el('table', { class: 'pmw-table' }, el('tbody', null, o.payers.map((p) => el('tr', null, el('td', null, p.name), el('td', null, fmtMoney(p.amount)))))))));
+        if (o.counterparties.length) orgBox.append(el('div', null, el('h3', null, 'Найбільші контрагенти (усі роки)'),
+          el('div', { class: 'pmw-table-wrap' }, el('table', { class: 'pmw-table' }, el('tbody', null, o.counterparties.map((c) => el('tr', null, el('td', null, c.name), el('td', null, fmtMoney(c.amount)), el('td', { class: 'pmw-muted' }, c.n + ' плат.'))))))));
       }
-      if (o.payers.length) orgBox.append(el('div', null, el('h3', null, 'Хто платив'),
-        el('div', { class: 'pmw-table-wrap' }, el('table', { class: 'pmw-table' }, el('tbody', null, o.payers.map((p) => el('tr', null, el('td', null, p.name), el('td', null, fmtMoney(p.amount)))))))));
-      if (o.counterparties.length) orgBox.append(el('div', null, el('h3', null, 'Найбільші контрагенти (без зарплати й податків, усі роки)'),
-        el('div', { class: 'pmw-table-wrap' }, el('table', { class: 'pmw-table' }, el('tbody', null, o.counterparties.map((c) => el('tr', null, el('td', null, c.name), el('td', null, fmtMoney(c.amount)), el('td', { class: 'pmw-muted' }, c.n + ' плат.'))))))));
       if (o.detail) {
         const payBox = el('div', { class: 'pmw-pay' }, el('p', { class: 'pmw-muted' }, 'Завантаження платежів…'));
-        orgBox.append(el('div', null, el('h3', null, 'Усі платежі'), payBox));
-        const base = (root.dataset.data || 'data/media.json').replace(/media\.json(\?.*)?$/, '');
-        fetch(base + 'orgs/' + o.detail + '.json').then((r) => r.json()).then((d) => {
+        orgBox.append(el('div', null, el('h3', null, 'Пошук платежів'), payBox));
+        payP.then((d) => {
+          if (!d) throw new Error('no data');
           if (state.org !== o.edrpou) return;
-          let q = '', lim = 40, yr = '';
+          let q = '', lim = 40, yr = String(y);
           const inp = el('input', { type: 'search', class: 'pmw-payq', placeholder: 'Пошук за отримувачем або призначенням…', 'aria-label': 'Пошук платежів' });
           const ysel = el('select', { class: 'pmw-paysel', 'aria-label': 'Рік' }, el('option', { value: '' }, 'Усі роки'), years.map((yy) => el('option', { value: yy }, yy)));
+          ysel.value = yr;
           const tb = el('tbody'); const info = el('p', { class: 'pmw-note' }); const more = el('button', { class: 'pmw-btn' }, 'Показати ще');
           const draw = () => {
             const qq = q.toLowerCase();
