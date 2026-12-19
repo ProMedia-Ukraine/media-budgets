@@ -147,12 +147,14 @@ def main():
         return o
 
     budget_check = defaultdict(float)  # (budgetCode, year) -> сума платежів
+    budget_month = defaultdict(lambda: [0.0] * 12)  # (budgetCode, year) -> помісячно, для звірки за однакові місяці
     for t in tx:
         amt = float(t["amount"] or 0)
         y = t["trans_date"][:4]
         m = int(t["trans_date"][5:7]) - 1
         bc = (t.get("kpk") if args.state else t.get("budgetCode")) or ""
         budget_check[(bc, y)] += amt
+        budget_month[(bc, y)][m] += amt
         payer, pname = (t["payer_edrpou"] or "").zfill(8), t["payer_name"] or ""
         rec, rname = (t["recipt_edrpou"] or "").zfill(8), t["recipt_name"] or ""
         if is_gov(pname) and rec and rec != payer and not TAXREC_RE.search(rname) and not BANK_RE.search(rname):
@@ -180,7 +182,9 @@ def main():
         if True:  # усі платежі, як їх публікує Є-Data, включно з зарплатними, податковими й виплатами фізособам
             cp = clean_name(rname)
             det = re.sub(r"^[*0-9/;,\s]*(\d{7}[;,]\s*\d{4}[;,]?)?\s*", "", t.get("payment_details") or "")
-            o.setdefault("pay", []).append([t["trans_date"][:10], cp, round(amt, 2), str(t.get("kekv") or ""), CAT_NAMES.get(cat, cat), det[:200]])
+            # [дата, контрагент, сума, КЕКВ, категорія, призначення, id платежу в Є-Data, ЄДРПОУ платника, ЄДРПОУ отримувача]
+            o.setdefault("pay", []).append([t["trans_date"][:10], cp, round(amt, 2), str(t.get("kekv") or ""), CAT_NAMES.get(cat, cat), det[:200],
+                                            t.get("id"), (t.get("payer_edrpou") or ""), (t.get("recipt_edrpou") or "")])
         o["budgets"][bc] += amt
 
     out_orgs = []
@@ -229,7 +233,8 @@ def main():
             ob = sum(s["monthly"])
             ed = budget_check.get((b["code"], y), 0.0)
             if ob or ed:
-                check.append({"budget": b["code"], "year": y, "openbudget": round(ob, 2), "edata": round(ed, 2)})
+                check.append({"budget": b["code"], "year": y, "openbudget": round(ob, 2), "edata": round(ed, 2),
+                              "edataMonthly": [round(v, 2) for v in budget_month.get((b["code"], y), [0.0] * 12)]})
 
     payload = {
         "source": "Є-Data (api.spending.gov.ua), казначейські платежі за програмами 8410 і 8420; Атлас медіа ПроМедіа",

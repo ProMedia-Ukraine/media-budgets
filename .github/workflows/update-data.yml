@@ -158,8 +158,91 @@ jobs:
           $( [ -f recipients-report.md ] && cat recipients-report.md || echo 'Збір платежів завершився помилкою до перевірки (можливо, змінився формат API Є-Data).')"
           gh issue create --title "Оновлення отримувачів зупинено: $(date -u +%Y-%m-%d)" --body "$body"
 
+  state_bodies:
+    needs: update
+    if: always() && (needs.update.result == 'success' || needs.update.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Кеш платежів органів держвлади
+        uses: actions/cache@v4
+        with:
+          path: |
+            collector/.cache/coverage-state
+            collector/.cache/agencies
+          key: statebodies-${{ github.run_id }}
+          restore-keys: statebodies-
+      - name: Зібрати платежі ЦОВів, ОДА/ОВА й відомств (Є-Data)
+        working-directory: collector
+        run: |
+          Y=$(date -u +%Y)
+          python state_coverage.py --years $((Y-1)) $Y --workers 16 --state ../widget/data/state.json --out ../widget/data/coverage-state.new.json
+          python agencies.py --years $((Y-1)) $Y --workers 8 --out ../widget/data/agencies.new.json --details-dir ../widget/data/agencies
+      - name: Перевірити (звірка платежів відомств із касовими видатками)
+        working-directory: collector
+        run: |
+          set +e
+          python validate_state_bodies.py --cov-new ../widget/data/coverage-state.new.json --cov-old ../widget/data/coverage-state.json \
+            --ag-new ../widget/data/agencies.new.json --ag-old ../widget/data/agencies.json --report ../state-bodies-report.md
+          code=$?
+          cat ../state-bodies-report.md >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+      - name: Опублікувати перевірені дані
+        run: |
+          mv widget/data/coverage-state.new.json widget/data/coverage-state.json
+          mv widget/data/agencies.new.json widget/data/agencies.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add widget/data/coverage-state.json widget/data/agencies.json widget/data/agencies
+          if git diff --cached --quiet; then echo "Без змін"; exit 0; fi
+          git commit -m "Органи держвлади й відомства (Є-Data): $(date -u +%Y-%m-%d) (перевірено)"
+          git pull --rebase origin main
+          git push origin HEAD:main
+      - name: Повідомити про проблему
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          body="Оновлення даних про органи держвлади й відомства $(date -u +%Y-%m-%d) зупинено, на сайті лишилися попередні дані.
+
+          Запуск: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+          $( [ -f state-bodies-report.md ] && cat state-bodies-report.md || echo 'Збір завершився помилкою до перевірки (можливо, змінився формат API).')"
+          gh issue create --title "Оновлення органів держвлади зупинено: $(date -u +%Y-%m-%d)" --body "$body"
+
+  signals:
+    needs: [update, recipients, state_bodies]
+    if: always() && (needs.update.result == 'success' || needs.recipients.result == 'success' || needs.state_bodies.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Перерахувати сигнали з опублікованих даних
+        working-directory: collector
+        run: python signals.py --data ../widget/data --out ../widget/data/signals.json
+      - name: Опублікувати
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add widget/data/signals.json
+          if git diff --cached --quiet; then echo "Без змін"; exit 0; fi
+          git commit -m "Сигнали: $(date -u +%Y-%m-%d)"
+          git pull --rebase origin main
+          git push origin HEAD:main
+
   deploy:
-    needs: [update, recipients]
-    if: always() && (needs.update.result == 'success' || needs.update.result == 'skipped' || needs.recipients.result == 'success')
+    needs: [update, recipients, state_bodies, signals]
+    if: always() && (needs.update.result == 'success' || needs.update.result == 'skipped' || needs.recipients.result == 'success' || needs.state_bodies.result == 'success' || needs.signals.result == 'success')
     uses: ./.github/workflows/deploy.yml
     secrets: inherit

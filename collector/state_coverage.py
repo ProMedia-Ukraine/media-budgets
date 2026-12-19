@@ -76,7 +76,7 @@ def classify(t, atlas):
         return None
     if CONTENT.search(d):
         return "content"
-    if str(t.get("recipt_edrpou") or "") in atlas and (BROAD.search(d) or re.search(r"(iнф|інф)\w*\.? ?(посл|прод|матер)", d, re.I)):
+    if str(t.get("recipt_edrpou") or "") in atlas and (STRONG.search(d) or re.search(r"(iнф|інф)\w*\.? ?(посл|прод|матер)", d, re.I)):
         return "atlas"
     if GOV.search(r) and not MEDIA_RECIP.search(r):
         return None
@@ -182,7 +182,7 @@ def main():
         ry = r["years"].setdefault(y, {"total": 0.0, "n": 0}); ry["total"] += amt; ry["n"] += 1
         pe = str(t.get("payer_edrpou") or "")
         r["payers"][pe] += amt
-        r["examples"].append([t["trans_date"][:10], t.get("payer_name"), round(amt, 2), (t.get("payment_details") or "")[:200], t["why"]])
+        r["examples"].append([t["trans_date"][:10], t.get("payer_name"), round(amt, 2), (t.get("payment_details") or "")[:200], t["why"], t.get("id"), pe])
         p = payers.setdefault(pe, {"edrpou": pe, "name": t.get("payer_name"), "head": head, "kpk": defaultdict(float),
                                    "years": {}, "recipients": defaultdict(float)})
         py = p["years"].setdefault(y, {"total": 0.0, "n": 0}); py["total"] += amt; py["n"] += 1
@@ -220,6 +220,7 @@ def main():
         "heads": {h: {y: round(v, 2) for y, v in d["years"].items()} for h, d in heads.items()},
         "recipients": out_r,
         "payers": out_p,
+        "hitIds": sorted(int(t["id"]) for t in hits if str(t.get("id") or "").isdigit()),
         "errors": len(errors),
     }
     tmp = a.out + ".tmp"

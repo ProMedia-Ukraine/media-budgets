@@ -34,7 +34,8 @@ KEEP = ["id", "trans_date", "amount", "payer_edrpou", "payer_name", "recipt_edrp
 
 BROAD = re.compile(r"(висвітл|медіа|медiа|ЗМІ|ЗМI|засоб\w* масов|газет|телеба|телекан|радіо|радiо|ефір|ефiр|публікац|публiкац|"
                    r"реклам|телеграм|telegram|інформаційн\w* послуг|iнформацiйн\w* послуг|розміщ|розмiщ|сюжет|відеорол|вiдеорол|ТРК|редакц)", re.I)
-STRONG = re.compile(r"(висвітл|висвiтл|засоб\w* масов|\bЗМІ\b|\bЗМI\b|\bмедіа\b|\bмедiа\b|ефір|ефiр|публікац|публiкац|"
+STRONG = re.compile(r"(висвітл|висвiтл|засоб\w* масов|\bЗМІ\b|\bЗМI\b|\bмедіа\b|\bмедiа\b|\bефір|\bефiр|публікац|публiкац|"
+                    r"оголош\w* (в|у) газет|(в|у) газет[іiе]\b|\b(в|у)\s?газ\.|розм[іi]щ\w*\.?\s?(матер|[іi]нф)|друк\w* матер|"
                     r"сюжет|відеорол|вiдеорол|телеграм|telegram|розміщ\w* (інформац|iнформац|матеріал|матерiал|оголош|реклам|статт)|"
                     r"розмiщ\w* (iнформац|матерiал|оголош|реклам|статт)|реклам)", re.I)
 MEDIA_RECIP = re.compile(r"(газет|редакц|телерад|телекан|телеба|радіо|радiо|\bТРК\b|\bТРО\b|медіа|медiа|медиа|інформаційн\w* агенц|iнформацiйн\w* агенц|видавн|вісник|вiсник|новин)", re.I)
@@ -42,7 +43,10 @@ EXCLUDE = re.compile(r"(ліга\s*закон|лiга\s*закон|ліга:за
                      r"інформаційно-правов|iнформацiйно-правов|правов\w* систем|M\.E\.Doc|медок|бухгалтер|1С|інтернет[- ]?послуг|"
                      r"доступ до мережі|зв.язку|телефон|охорон|сигналізац|супровід програм|оновлення програм|ЕЦП|КЕП|сертифікат|"
                      r"передплат|підписк|пiдписк|медичн|медогляд|флюор|рекламн\w* (щит|конструкц|вивіск)|банер|стенд|табличк|"
-                     r"копіюв|копiюв|консультатив|навчан|курс|семінар|семiнар|тренінг|тренiнг|хостинг|домен|сервер|обслуговуван\w* (сайт|програм|комп))", re.I)
+                     r"копіюв|копiюв|консультатив|навчан|\bкурс|семінар|семiнар|тренінг|тренiнг|хост[иіi]нг|hosting|веб-вузл|домен|сервер|"
+                     r"обслуговуван\w* (сайт|програм|комп)|розм[іi]щ\w* [іi]нформац\w* (у|в) мереж[іi] [іi]нтернет|"
+                     r"тимчас\w*\.? ?розм|прожив|гуртож|ланч|обід|кейтерин|харчуван|тех\w*\.? ?обс|ремонт|моніт|монiт|"
+                     r"переплат\w* газет|дизайн|фестивал)", re.I)
 GOV = re.compile(r"(рада|адміністрац|управлін|департамент|відділ|виконавч|комітет)", re.I)
 
 
@@ -154,7 +158,7 @@ def main():
         r["regions"][b.get("region") or ""] += amt
         r["budgets"][bc] += amt
         if len(r["examples"]) < 3 and amt >= 1000:
-            r["examples"].append({"date": t["trans_date"][:10], "payer": t["payer_name"], "amount": amt,
+            r["examples"].append({"date": t["trans_date"][:10], "payer": t["payer_name"], "amount": amt, "id": t.get("id"), "payerCode": t.get("payer_edrpou"),
                                   "details": re.sub(r"^[0-9/;,\s]*\d{4};?\s*", "", (t["payment_details"] or ""))[:220]})
         p = payers.setdefault(pk, {"key": pk, "name": t["payer_name"], "budget": bc, "budgetName": b.get("name"), "region": b.get("region"),
                                    "years": defaultdict(lambda: {"total": 0.0, "n": 0})})
@@ -174,6 +178,7 @@ def main():
         "years": [str(y) for y in a.years],
         "kpks": KPKS,
         "scanned": len(seen),
+        "hitIds": sorted(int(t["id"]) for t in hits if str(t.get("id") or "").isdigit()),
         "recipients": sorted((fin_r(r) for r in recips.values()), key=lambda r: -sum(v["total"] for v in r["years"].values())),
         "payers": sorted(({**{k: v for k, v in p.items() if k != "years"}, "years": {y: {"total": round(v["total"], 2), "n": v["n"]} for y, v in p["years"].items()}} for p in payers.values()),
                          key=lambda p: -sum(v["total"] for v in p["years"].values())),

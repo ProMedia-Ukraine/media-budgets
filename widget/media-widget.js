@@ -33,6 +33,13 @@
     return Math.round(v).toLocaleString('uk-UA') + ' грн';
   };
   const fmtPct = (v) => (v > 0 ? '+' : '') + v.toLocaleString('uk-UA', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
+  // Першоджерела: запит до API Є-Data, який повертає саме цей платіж (за кодом платника або отримувача й датою)
+  const edataUrl = (date, payer, recip) => {
+    const code = /^\d{8,10}$/.test(payer || '') ? 'payers_edrpous=' + payer : /^\d{8,10}$/.test(recip || '') ? 'recipt_edrpous=' + recip : null;
+    return code ? 'https://api.spending.gov.ua/api/v2/api/transactions/?' + code + '&startdate=' + date + '&enddate=' + date : null;
+  };
+  const obLocalUrl = (code, y) => 'https://api.openbudget.gov.ua/api/public/localBudgetData?budgetCode=' + code + '&budgetItem=EXPENSES&classificationType=PROGRAM&period=MONTH&year=' + y;
+  const obStateUrl = (y) => 'https://api.openbudget.gov.ua/api/public/generalData?budgetItem=EXPENSES&classificationType=PROGRAM&year=' + y;
   const el = (tag, attrs, ...kids) => {
     const n = document.createElement(tag);
     if (attrs) for (const k in attrs) {
@@ -290,7 +297,7 @@
       const s1 = el('i', { class: 'pmw-sw' }); s1.style.background = 'var(--pmw-accent)';
       const s2 = el('i', { class: 'pmw-sw' }); s2.style.background = 'var(--pmw-line)';
       lg.append(el('span', null, s1, 'виконано за ' + periodLabel(y)), el('span', null, s2, 'план на рік'), el('span', null, '% — частка від усіх видатків держбюджету на медіа; зміна — до ' + (L >= 12 ? prevY + ' року' : 'того самого періоду ' + prevY + ' року')));
-      stBox.replaceChildren(box, lg);
+      stBox.replaceChildren(box, lg, el('p', { class: 'pmw-note' }, 'Першоджерело: ', el('a', { href: obStateUrl(y), target: '_blank', rel: 'noopener' }, 'звіт Казначейства про виконання держбюджету за програмами, ' + y + ' (CSV, «Відкритий бюджет»)'), '.'));
     }
 
     function renderLead() {
@@ -527,7 +534,7 @@
           const draw = () => {
             const qq = q.toLowerCase();
             const rows = d.payments.filter((p) => (!yr || p[0].startsWith(yr)) && (!qq || (p[1] + ' ' + p[5]).toLowerCase().includes(qq)));
-            tb.replaceChildren(...rows.slice(0, lim).map((p) => el('tr', null, el('td', null, new Date(p[0]).toLocaleDateString('uk-UA')), el('td', null, p[1], el('div', { class: 'pmw-muted' }, p[5])), el('td', null, fmtMoney(p[2])))));
+            tb.replaceChildren(...rows.slice(0, lim).map((p) => { const u = edataUrl(p[0], p[7], p[8]); return el('tr', null, el('td', null, new Date(p[0]).toLocaleDateString('uk-UA'), u ? el('div', null, el('a', { href: u, target: '_blank', rel: 'noopener', title: 'Відкрити запис Казначейства (Є-Data API)' + (p[6] ? ', платіж № ' + p[6] : '') }, 'джерело')) : null), el('td', null, p[1], el('div', { class: 'pmw-muted' }, p[5])), el('td', null, fmtMoney(p[2]))); }));
             info.textContent = 'Показано ' + Math.min(lim, rows.length) + ' з ' + rows.length + ' платежів на ' + fmtMoney(d3.sum(rows, (p) => p[2])) + (d.paymentsTotal > d.payments.length ? ' (у файлі останні ' + d.payments.length + ' з ' + d.paymentsTotal + ')' : '') + '. Дані Є-Data без змін, включно з іменами фізосіб.';
             more.hidden = rows.length <= lim;
           };
@@ -586,7 +593,7 @@
       covOrgBox.append(el('div', null, el('h3', null, 'Хто платив (усі роки)'), el('div', { class: 'pmw-table-wrap' }, el('table', { class: 'pmw-table' }, el('tbody', null,
         r.payers.map((p) => el('tr', null, el('td', null, p.name, byCode.get(p.budget) ? el('div', { class: 'pmw-muted' }, shortName(byCode.get(p.budget).name)) : null), el('td', null, fmtMoney(p.amount)), el('td', { class: 'pmw-muted' }, p.n + ' плат.'))))))));
       if (r.examples.length) covOrgBox.append(el('div', null, el('h3', null, 'Приклади призначень платежів'),
-        el('ul', { class: 'pmw-examples' }, r.examples.map((e) => el('li', null, el('b', null, new Date(e.date).toLocaleDateString('uk-UA') + ' · ' + fmtMoney(e.amount)), ' · ' + e.payer, el('div', null, '«' + e.details + '»'))))));
+        el('ul', { class: 'pmw-examples' }, r.examples.map((e) => { const u = edataUrl(e.date, e.payerCode, /^\d+$/.test(r.key) ? r.key : null); return el('li', null, el('b', null, new Date(e.date).toLocaleDateString('uk-UA') + ' · ' + fmtMoney(e.amount)), ' · ' + e.payer, u ? [' · ', el('a', { href: u, target: '_blank', rel: 'noopener' }, 'джерело')] : null, el('div', null, '«' + e.details + '»')); }))));
       covOrgBox.append(el('p', { class: 'pmw-note' }, 'Платежі відібрано автоматично за текстом призначення (висвітлення, публікації, ефір, розміщення інформації в ЗМІ, реклама) з адміністративних програм місцевих бюджетів. Можливі поодинокі помилки класифікації: перевіряйте за прикладами.'));
       covOrgBox.append(el('div', null, el('button', { class: 'pmw-btn', onclick: () => { state.cov = null; renderCoverage(); renderCovOrg(); } }, 'Закрити')));
     }
@@ -622,6 +629,16 @@
             ec.map(([k, v]) => el('tr', null, el('td', { class: 'pmw-muted' }, '— ' + (ECON_NAMES[k] || 'КЕКВ ' + k)), el('td', null, fmtMoney(v))))));
         budgetBox.append(el('div', { class: 'pmw-table-wrap' }, t));
       }
+      const chk = rec && rec === recLocal && (recLocal.check || []).find((c) => c.budget === b.code && c.year === state.year);
+      const src = el('p', { class: 'pmw-note' }, 'Першоджерело: ', el('a', { href: obLocalUrl(b.code, state.year), target: '_blank', rel: 'noopener' }, 'звіт про виконання бюджету за ' + state.year + ' рік (CSV, «Відкритий бюджет»)'), '. ');
+      if (chk && chk.edataMonthly && yd) {
+        const L = lastMonth(state.year), ob = sumMonths(yd), ed = (chk.edataMonthly || []).slice(0, L).reduce((a, v) => a + v, 0);
+        if (ob > 0) {
+          const c = ed / ob * 100;
+          src.append(el('span', { class: c >= 90 && c <= 110 ? '' : 'pmw-warn' }, 'Звірка: казначейські платежі Є-Data за програмами 8410 і 8420 за ' + periodLabel(state.year) + ' — ' + fmtMoney(ed) + ', це ' + Math.round(c) + '% звітних видатків' + (c >= 90 && c <= 110 ? ' (дані узгоджені).' : '. Розбіжність понад 10%: частину видатків могли провести іншим способом або не опублікувати в Є-Data; перевіряйте за першоджерелом.')));
+        }
+      }
+      budgetBox.append(src);
       budgetBox.append(el('div', null, el('button', { class: 'pmw-btn', onclick: () => { state.budget = null; input.value = ''; render(); } }, 'Закрити')));
     }
 

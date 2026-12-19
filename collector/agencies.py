@@ -183,7 +183,8 @@ def main():
                               "coverage": round(paid / py["fact"], 4) if py["fact"] else None})
         pay = sorted(([t["trans_date"][:10], re.sub(r"\s+", " ", t.get("recipt_name") or "").strip(), round(float(t["amount"] or 0), 2),
                        str(t.get("kekv") or ""), str(t.get("kpk") or ""), t.get("payer_name"),
-                       re.sub(r"^[*0-9/;,\s]*(\d{7}[;,]\s*\d{4}[;,]?)?\s*", "", t.get("payment_details") or "")[:200]] for t in ts),
+                       re.sub(r"^[*0-9/;,\s]*(\d{7}[;,]\s*\d{4}[;,]?)?\s*", "", t.get("payment_details") or "")[:200],
+                       t.get("id"), t.get("payer_edrpou") or "", t.get("recipt_edrpou") or ""] for t in ts),
                      key=lambda x: x[0], reverse=True)
         json.dump({"agency": ag["id"], "paymentsTotal": len(pay), "payments": pay[:5000]},
                   open(os.path.join(a.details_dir, ag["id"] + ".json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
