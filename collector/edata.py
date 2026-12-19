@@ -13,6 +13,7 @@ import argparse
 import json
 import os
 import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -32,17 +33,7 @@ class SchemaError(RuntimeError):
     pass
 
 
-def http_json(url, tries=3):
-    last = None
-    for i in range(tries):
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": "ProMedia-media-budgets/1.0"})
-            with urllib.request.urlopen(req, timeout=90) as r:
-                return json.loads(r.read())
-        except Exception as e:  # noqa
-            last = e
-            time.sleep(3 * (i + 1))
-    raise RuntimeError(f"{url}: {last}")
+from coverage import http_json  # noqa: E402  (спільний ліміт частоти запитів до Є-Data)
 
 
 def fetch_day(kpk, day):
@@ -109,6 +100,10 @@ def main():
                 ex.shutdown(cancel_futures=True)
                 sys.exit(2)
             except Exception as e:  # noqa
+                if type(e).__name__ == "Blocked":  # портал обмежив доступ: зупиняємось, а не тиснемо далі
+                    print(str(e), file=sys.stderr)
+                    ex.shutdown(wait=False, cancel_futures=True)
+                    sys.exit(3)
                 errors.append(str(e))
             if done % 1000 == 0:
                 print(f"  {done}/{len(jobs)}", file=sys.stderr)

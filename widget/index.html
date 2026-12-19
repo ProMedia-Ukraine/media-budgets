@@ -31,6 +31,7 @@ body{margin:0;background:#fff;color:var(--ink);font-family:Montserrat,system-ui,
 .hero .crumb a{color:var(--ink2);text-decoration:none}
 .hero h1{margin:0;font-size:clamp(32px,5vw,52px);font-weight:800;line-height:1.1;color:var(--ink)}
 .hero p{max-width:760px;margin:18px 0 0;font-size:clamp(16px,2vw,19px);color:var(--ink2)}
+.hero p.note{font-size:15px;border-left:4px solid var(--accent);padding:4px 0 4px 12px;margin-top:14px}
 main .wrap{padding-top:32px;padding-bottom:64px}
 #pm-media-budgets{--pmw-fg:var(--ink);--pmw-muted:#6b6b93;--pmw-panel:var(--paper);--pmw-line:var(--line);--pmw-accent:var(--ink);--pmw-accent-soft:#ffe2b8;--pmw-font:Montserrat,system-ui,sans-serif}
 #pm-media-budgets > div:first-child h2{display:none}
@@ -40,14 +41,17 @@ main .wrap{padding-top:32px;padding-bottom:64px}
 <promedia-global-header></promedia-global-header>
 <section class="hero"><div class="wrap">
 <h1>Видатки бюджетів на медіа</h1>
-<p>Скільки державний і місцеві бюджети витрачають на медіа і хто отримує ці гроші: програми держбюджету, карта й рейтинг громад, отримувачі коштів із прив'язкою до Атласу медіа. Дані порталів «Відкритий бюджет» і Є-Data, оновлюються щомісяця.</p>
+<p>Скільки державний і місцеві бюджети витрачають на медіа і хто отримує ці гроші: програми держбюджету, карта й рейтинг громад, отримувачі коштів із прив'язкою до Атласу медіа. Дані порталів «Відкритий бюджет», Є-Data і Prozorro, оновлюються щомісяця.</p>
+<p class="note">Це робочий інструмент для журналістів, дослідників і громадського контролю: відправна точка для перевірки, а не готові висновки. Суми зі звітів Казначейства — офіційні дані. Платежі за висвітлення, рекламу й замовлення контенту, закупівлі та «сигнали» відібрано автоматично за текстом документів, тож перед публікацією кожен факт варто перевірити за посиланням на першоджерело. <a href="methodology/">Методологія: звідки дані і як ми їх перевіряємо →</a></p>
 </div></section>
 <main><div class="wrap">
 <div id="pm-media-budgets" data-data="data/media.json" data-geo="data/ua-regions.geo.json"></div>
 </div></main>
 <promedia-global-footer></promedia-global-footer>
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
 <script src="media-widget.js"></script>
+<script src="media-extra.js"></script>
 <script defer src="https://news.promedia.report/js/promedia-global-shell.js"></script>
 </body>
 </html>

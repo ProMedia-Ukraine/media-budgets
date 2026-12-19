@@ -1,0 +1,8 @@
+# Тестова версія для погодження перед публікацією. Лише адреса workers.dev, БЕЗ домену promedia.report.
+name = "promedia-budgets-preview"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[assets]
+directory = "./widget"
+html_handling = "auto-trailing-slash"

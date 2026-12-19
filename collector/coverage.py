@@ -34,7 +34,8 @@ KEEP = ["id", "trans_date", "amount", "payer_edrpou", "payer_name", "recipt_edrp
 
 BROAD = re.compile(r"(висвітл|медіа|медiа|ЗМІ|ЗМI|засоб\w* масов|газет|телеба|телекан|радіо|радiо|ефір|ефiр|публікац|публiкац|"
                    r"реклам|телеграм|telegram|інформаційн\w* послуг|iнформацiйн\w* послуг|розміщ|розмiщ|сюжет|відеорол|вiдеорол|ТРК|редакц)", re.I)
-STRONG = re.compile(r"(висвітл|висвiтл|засоб\w* масов|\bЗМІ\b|\bЗМI\b|\bмедіа\b|\bмедiа\b|ефір|ефiр|публікац|публiкац|"
+STRONG = re.compile(r"(висвітл|висвiтл|засоб\w* масов|\bЗМІ\b|\bЗМI\b|\bмедіа\b|\bмедiа\b|\bефір|\bефiр|публікац|публiкац|"
+                    r"оголош\w* (в|у) газет|(в|у) газет[іiе]\b|\b(в|у)\s?газ\.|розм[іi]щ\w*\.?\s?(матер|[іi]нф)|друк\w* матер|"
                     r"сюжет|відеорол|вiдеорол|телеграм|telegram|розміщ\w* (інформац|iнформац|матеріал|матерiал|оголош|реклам|статт)|"
                     r"розмiщ\w* (iнформац|матерiал|оголош|реклам|статт)|реклам)", re.I)
 MEDIA_RECIP = re.compile(r"(газет|редакц|телерад|телекан|телеба|радіо|радiо|\bТРК\b|\bТРО\b|медіа|медiа|медиа|інформаційн\w* агенц|iнформацiйн\w* агенц|видавн|вісник|вiсник|новин)", re.I)
@@ -42,7 +43,10 @@ EXCLUDE = re.compile(r"(ліга\s*закон|лiга\s*закон|ліга:за
                      r"інформаційно-правов|iнформацiйно-правов|правов\w* систем|M\.E\.Doc|медок|бухгалтер|1С|інтернет[- ]?послуг|"
                      r"доступ до мережі|зв.язку|телефон|охорон|сигналізац|супровід програм|оновлення програм|ЕЦП|КЕП|сертифікат|"
                      r"передплат|підписк|пiдписк|медичн|медогляд|флюор|рекламн\w* (щит|конструкц|вивіск)|банер|стенд|табличк|"
-                     r"копіюв|копiюв|консультатив|навчан|курс|семінар|семiнар|тренінг|тренiнг|хостинг|домен|сервер|обслуговуван\w* (сайт|програм|комп))", re.I)
+                     r"копіюв|копiюв|консультатив|навчан|\bкурс|семінар|семiнар|тренінг|тренiнг|хост[иіi]нг|hosting|веб-вузл|домен|сервер|"
+                     r"обслуговуван\w* (сайт|програм|комп)|розм[іi]щ\w* [іi]нформац\w* (у|в) мереж[іi] [іi]нтернет|"
+                     r"тимчас\w*\.? ?розм|прожив|гуртож|ланч|обід|кейтерин|харчуван|тех\w*\.? ?обс|ремонт|моніт|монiт|"
+                     r"переплат\w* газет|дизайн|фестивал)", re.I)
 GOV = re.compile(r"(рада|адміністрац|управлін|департамент|відділ|виконавч|комітет)", re.I)
 
 
@@ -58,13 +62,47 @@ def is_media_payment(t):
     return bool(STRONG.search(d)) or (bool(MEDIA_RECIP.search(r)) and bool(re.search(r"(інформаційн|iнформацiйн)\w*\s+(послуг|продукц|матер)", d, re.I)))
 
 
-def http_json(url, tries=3):
+import threading  # noqa: E402
+
+# Спільний на всі потоки ліміт частоти запитів до державних API: не більше RATE запитів на секунду.
+# 19.12.2026 Є-Data тимчасово обмежила доступ для нашої адреси після надто частих паралельних запитів —
+# відтоді збирачі запитують дбайливо, а на 403/429 роблять паузу й зупиняються, якщо обмеження не знімають.
+RATE = float(os.environ.get("EDATA_RATE", "6"))
+_lock, _next = threading.Lock(), [0.0]
+
+
+class Blocked(RuntimeError):
+    pass
+
+
+def _wait_turn():
+    with _lock:
+        now = time.monotonic()
+        t = max(now, _next[0])
+        _next[0] = t + 1.0 / RATE
+    if t > now:
+        time.sleep(t - now)
+
+
+def http_json(url, tries=4):
+    """Запит до API з повторами. Короткий тайм-аут для звичайних запитів і довший для «усіх платежів за день»."""
+    import urllib.error
     last = None
+    long = "kpk=" not in url and "edrpous=" not in url
     for i in range(tries):
+        _wait_turn()
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "ProMedia-media-budgets/1.0"})
-            with urllib.request.urlopen(req, timeout=90) as r:
+            req = urllib.request.Request(url, headers={"User-Agent": "ProMedia-media-budgets/1.0 (+https://budgets.promedia.report/methodology/)"})
+            with urllib.request.urlopen(req, timeout=300 if long else 30) as r:
                 return json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            last = e
+            if e.code in (403, 429):
+                if i == tries - 1:
+                    raise Blocked(f"Є-Data обмежила доступ (HTTP {e.code}). Збір зупинено, щоб не навантажувати портал; спробуйте пізніше.")
+                time.sleep(60 * (i + 1))
+                continue
+            time.sleep(3 * (i + 1))
         except Exception as e:  # noqa
             last = e
             time.sleep(3 * (i + 1))
@@ -113,6 +151,10 @@ def main():
             try:
                 rows.extend(f.result())
             except Exception as e:  # noqa
+                if type(e).__name__ == "Blocked":  # портал обмежив доступ: зупиняємось, а не тиснемо далі
+                    print(str(e), file=sys.stderr)
+                    ex.shutdown(wait=False, cancel_futures=True)
+                    sys.exit(3)
                 errors.append(str(e))
             if done % 1000 == 0:
                 print(f"  {done}/{len(jobs)}", file=sys.stderr)
@@ -154,7 +196,7 @@ def main():
         r["regions"][b.get("region") or ""] += amt
         r["budgets"][bc] += amt
         if len(r["examples"]) < 3 and amt >= 1000:
-            r["examples"].append({"date": t["trans_date"][:10], "payer": t["payer_name"], "amount": amt,
+            r["examples"].append({"date": t["trans_date"][:10], "payer": t["payer_name"], "amount": amt, "id": t.get("id"), "payerCode": t.get("payer_edrpou"),
                                   "details": re.sub(r"^[0-9/;,\s]*\d{4};?\s*", "", (t["payment_details"] or ""))[:220]})
         p = payers.setdefault(pk, {"key": pk, "name": t["payer_name"], "budget": bc, "budgetName": b.get("name"), "region": b.get("region"),
                                    "years": defaultdict(lambda: {"total": 0.0, "n": 0})})
@@ -174,6 +216,7 @@ def main():
         "years": [str(y) for y in a.years],
         "kpks": KPKS,
         "scanned": len(seen),
+        "hitIds": sorted(int(t["id"]) for t in hits if str(t.get("id") or "").isdigit()),
         "recipients": sorted((fin_r(r) for r in recips.values()), key=lambda r: -sum(v["total"] for v in r["years"].values())),
         "payers": sorted(({**{k: v for k, v in p.items() if k != "years"}, "years": {y: {"total": round(v["total"], 2), "n": v["n"]} for y, v in p["years"].items()}} for p in payers.values()),
                          key=lambda p: -sum(v["total"] for v in p["years"].values())),

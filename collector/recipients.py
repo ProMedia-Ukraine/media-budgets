@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 ATLAS_REGISTRY = "https://atlas.promedia.report/data/registry.json"
 ATLAS_MEDIA_URL = "https://atlas.promedia.report/media/{id}"
 
-GOV_RE = re.compile(r"(рада|адміністрац|адмiнiстрац|управлін|управлiн|департамент|відділ|вiддiл|виконавч|комітет|комiтет|\bОВА\b|\bРДА\b|\bОДА\b|\bВА\b|міністерств)", re.I)
+GOV_RE = re.compile(r"(рада|\bради\b|\bМР\b|адміністрац|адмiнiстрац|адмін\.|управлін|управлiн|\bупр\.|департамент|\bдепарт|\bдеп\.|відділ|вiддiл|виконавч|\bвик\.? ?ком|комітет|комiтет|\bОВА\b|\bРДА\b|\bОДА\b|\bВА\b|міністерств)", re.I)
 CATS = [
     ("salary", re.compile(r"(заробіт|заробiт|зарпл|з/п|аванс|відпускн|вiдпускн|лікарнян|лiкарнян|грошов\w* винагород)", re.I)),
     ("taxes", re.compile(r"(пдфо|податок|податку|військов|вiйськов|єсв|єдин\w* соц|внес|збір|збiр|^\*;101)", re.I)),
@@ -147,12 +147,14 @@ def main():
         return o
 
     budget_check = defaultdict(float)  # (budgetCode, year) -> сума платежів
+    budget_month = defaultdict(lambda: [0.0] * 12)  # (budgetCode, year) -> помісячно, для звірки за однакові місяці
     for t in tx:
         amt = float(t["amount"] or 0)
         y = t["trans_date"][:4]
         m = int(t["trans_date"][5:7]) - 1
         bc = (t.get("kpk") if args.state else t.get("budgetCode")) or ""
         budget_check[(bc, y)] += amt
+        budget_month[(bc, y)][m] += amt
         payer, pname = (t["payer_edrpou"] or "").zfill(8), t["payer_name"] or ""
         rec, rname = (t["recipt_edrpou"] or "").zfill(8), t["recipt_name"] or ""
         if is_gov(pname) and rec and rec != payer and not TAXREC_RE.search(rname) and not BANK_RE.search(rname):
@@ -180,7 +182,9 @@ def main():
         if True:  # усі платежі, як їх публікує Є-Data, включно з зарплатними, податковими й виплатами фізособам
             cp = clean_name(rname)
             det = re.sub(r"^[*0-9/;,\s]*(\d{7}[;,]\s*\d{4}[;,]?)?\s*", "", t.get("payment_details") or "")
-            o.setdefault("pay", []).append([t["trans_date"][:10], cp, round(amt, 2), str(t.get("kekv") or ""), CAT_NAMES.get(cat, cat), det[:200]])
+            # [дата, контрагент, сума, КЕКВ, категорія, призначення, id платежу в Є-Data, ЄДРПОУ платника, ЄДРПОУ отримувача]
+            o.setdefault("pay", []).append([t["trans_date"][:10], cp, round(amt, 2), str(t.get("kekv") or ""), CAT_NAMES.get(cat, cat), det[:200],
+                                            t.get("id"), (t.get("payer_edrpou") or ""), (t.get("recipt_edrpou") or "")])
         o["budgets"][bc] += amt
 
     out_orgs = []
@@ -198,7 +202,11 @@ def main():
         payers = sorted(o["payers"].values(), key=lambda c: -c["amount"])[:8]
         out_orgs.append({
             "edrpou": e, "name": name, "masked": e.startswith("name:"),
-            "role": "media" if o["role"]["media"] >= o["role"]["service"] else "service",
+            # Роль стверджуємо лише тоді, коли її доводять дані: «медіа» — якщо організація є в Атласі медіа
+            # або це прямо видно з назви (редакція, телерадіокомпанія тощо). Інакше — нейтральне «платник за
+            # програмами медіа» (це може бути й орган влади): здогадок із назви про роль не робимо.
+            "role": ("service" if o["role"]["service"] > o["role"]["media"] else
+                     "media" if (atlas.get(e) or MEDIA_RE.search(name)) else "payer"),
             "region": bi.get("region"), "budget": main_bc, "budgetName": bi.get("name"),
             "budgets": [b for b, _ in budgets[:5]],
             "years": years,
@@ -229,7 +237,8 @@ def main():
             ob = sum(s["monthly"])
             ed = budget_check.get((b["code"], y), 0.0)
             if ob or ed:
-                check.append({"budget": b["code"], "year": y, "openbudget": round(ob, 2), "edata": round(ed, 2)})
+                check.append({"budget": b["code"], "year": y, "openbudget": round(ob, 2), "edata": round(ed, 2),
+                              "edataMonthly": [round(v, 2) for v in budget_month.get((b["code"], y), [0.0] * 12)]})
 
     payload = {
         "source": "Є-Data (api.spending.gov.ua), казначейські платежі за програмами 8410 і 8420; Атлас медіа ПроМедіа",

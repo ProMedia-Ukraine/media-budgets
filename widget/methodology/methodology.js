@@ -1,0 +1,45 @@
+/* Підставляє в методологію числа й переліки з data/methodology.json, data/qa.json і data/corrections.json.
+   Нічого не вписано вручну: змінився поріг у коді — змінився текст. */
+(function () {
+  'use strict';
+  const nf = (v, d = 1) => Number(v).toLocaleString('uk-UA', { maximumFractionDigits: d });
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const MONTH = ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня', 'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'];
+  const AGN = { mincult: 'Мінкульт', derzhkom: 'Держкомтелерадіо', natsrada: 'Нацрада', rada: 'Апарат ВР' };
+  const get = (o, path) => path.split('.').reduce((x, k) => (x == null ? x : x[k]), o);
+  const F = {
+    int: (v) => nf(v, 0),
+    pct: (v) => nf(v * 100, 2) + '%',
+    pct0: (v) => nf(v * 100, 0) + '%',
+    pctint: (v) => nf(v, 0) + '%',
+    money: (v) => (v >= 1e6 ? nf(v / 1e6, 1) + ' млн грн' : nf(v, 0) + ' грн'),
+    list: (v) => esc(v.join(', ')),
+    datetime: (v) => new Date(v).toLocaleString('uk-UA', { dateStyle: 'long', timeStyle: 'short' }),
+    lastmonths: (v) => Object.keys(v).sort().map((y) => (v[y] >= 12 ? y + ' — повний рік' : y + ' — по ' + MONTH[v[y] - 1])).join('; '),
+    peryear: (v) => Object.keys(v).length ? Object.keys(v).sort().map((y) => y + ' — ' + v[y]).join(', ') : 'дані ще збираються',
+    coverage: (v) => Object.keys(v).length ? 'Зараз: ' + Object.keys(v).sort().map((y) => y + ' — ' + nf(v[y] * 100, 1) + '%').join(', ') + '.' : '',
+    agcov: (v) => v && Object.keys(v).length ? 'Останній результат: ' + Object.entries(v).map(([a, ys]) => AGN[a] + ' ' + Object.keys(ys).sort().map((y) => y + ' — ' + nf(ys[y] * 100, 1) + '%').join(', ')).join('; ') + '.' : '',
+    recheck: (v) => v && v.checked ? 'Останній результат: ' + v.ok + ' з ' + v.checked + ' збігаються' + (v.retried ? ', повторний запит знадобився ' + v.retried + ' раз(и)' : '') + '.' : '',
+    goldstatus: (v) => v ? '' : '<b>Цей рівень зараз готується:</b> вибірку розмічає людина; точність опублікуємо, щойно розмітку буде завершено.',
+    patterns: (v) => Object.entries(v).map(([k, p]) => '<p><b>' + esc(k) + '</b></p><pre>' + esc(p) + '</pre>').join(''),
+    agencies: (v) => '<table><thead><tr><th>Відомство</th><th>Коди програм (КПКВК)</th></tr></thead><tbody>' + v.map((a) => {
+      const pf = Object.entries(a.prefixFrom || {});
+      return '<tr><td>' + esc(a.name) + '</td><td>' + (pf.length ? esc(a.prefix) + '… — до ' + (Number(pf[0][0]) - 1) + ' року; ' + pf.map(([y, p]) => esc(p) + '… — з ' + y + ' року').join('; ') : esc(a.prefix) + '…') + '</td></tr>';
+    }).join('') + '</tbody></table>',
+    cpv: (v) => '<table><thead><tr><th>Група</th><th>Коди ДК 021</th></tr></thead><tbody>' + Object.values(v).map((g) => '<tr><td>' + esc(g.name) + '</td><td>' + g.cpv.map(([c, n]) => '<code>' + esc(c) + '</code> ' + esc(n)).join('<br>') + '</td></tr>').join('') + '</tbody></table>',
+    corrections: (v) => v && v.length ? '<ul>' + v.map((c) => '<li><b>' + new Date(c.date).toLocaleDateString('uk-UA') + '.</b> ' + esc(c.text) + '</li>').join('') + '</ul>' : '<p class="note">Виправлень поки немає.</p>',
+  };
+  const j = (u) => fetch(u).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  Promise.all([j('../data/methodology.json'), j('../data/corrections.json')]).then(([m, c]) => {
+    if (!m) return;
+    m.corrections = c ? c.corrections : [];
+    document.querySelectorAll('[data-m]').forEach((n) => {
+      const v = get(m, n.dataset.m);
+      if (v == null) { if (n.classList.contains('result')) n.remove(); else n.textContent = '—'; return; }
+      const f = F[n.dataset.f];
+      const out = f ? f(v) : esc(v);
+      if (/^(patterns|agencies|cpv|corrections|goldstatus)$/.test(n.dataset.f)) n.innerHTML = out; else n.innerHTML = out;
+      if (n.classList.contains('result') && !out) n.remove();
+    });
+  });
+})();
