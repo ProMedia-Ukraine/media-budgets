@@ -186,6 +186,8 @@ def main():
                 cp = o["counterparties"][rec_key]; cp["name"] = cp_name; cp["amount"] += amt; cp["n"] += 1
         yd = o["years"][y]
         yd["total"] += amt; yd["cats"][cat] += amt; yd["monthly"][m] += amt
+        if cat == "services":
+            yd.setdefault("svcMonthly", [0.0] * 12)[m] += amt
         o.setdefault("kekv", defaultdict(float))[(y, str(t.get("kekv") or ""))] += amt
         if True:  # усі платежі, як їх публікує Є-Data, включно з зарплатними, податковими й виплатами фізособам
             # контрагент — інша сторона платежу: для надавача послуг це платник, для інших — отримувач
@@ -203,10 +205,21 @@ def main():
         main_bc = budgets[0][0] if budgets else ""
         bi = budget_info.get(main_bc, {})
         years = {}
+        spender = o["role"]["service"] <= o["role"]["media"]
         for y, yd in o["years"].items():
-            last = max([i for i, v in enumerate(yd["monthly"]) if abs(v) > 0.005] or [0]) + 1
-            years[y] = {"total": round(yd["total"], 2), "cats": {k: round(v, 2) for k, v in yd["cats"].items() if abs(v) >= 0.01},
-                        "monthly": [round(v, 2) for v in yd["monthly"][:last]]}
+            cats, monthly, total, received = dict(yd["cats"]), list(yd["monthly"]), yd["total"], 0.0
+            if spender and cats.get("services"):
+                # Організація, яка сама витрачає кошти програм 8410/8420, інколи ще й отримує платежі від органів влади
+                # за тими самими програмами. Ці надходження показуємо окремо й не додаємо до її видатків, інакше одні й ті
+                # самі гроші порахувалися б двічі: коли їх заплатили організації і коли вона їх витратила.
+                received = cats.pop("services")
+                total -= received
+                monthly = [a - b for a, b in zip(monthly, yd.get("svcMonthly", [0.0] * 12))]
+            last = max([i for i, v in enumerate(monthly) if abs(v) > 0.005] or [0]) + 1
+            years[y] = {"total": round(total, 2), "cats": {k: round(v, 2) for k, v in cats.items() if abs(v) >= 0.01},
+                        "monthly": [round(v, 2) for v in monthly[:last]]}
+            if received:
+                years[y]["received"] = round(received, 2)
         cps = sorted(o["counterparties"].values(), key=lambda c: -c["amount"])[:12]
         payers = sorted(o["payers"].values(), key=lambda c: -c["amount"])[:8]
         out_orgs.append({

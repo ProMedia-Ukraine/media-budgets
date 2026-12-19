@@ -576,6 +576,7 @@
           tb.append(tr);
         });
         const tbl = el('table', { class: 'pmw-table' }, el('thead', null, el('tr', null, el('th', null, (o.role !== 'service' ? 'На що витрачено, ' : 'Отримано, ') + y), el('th', null, 'Сума'), el('th', null, 'Частка'))), tb);
+        if (yd.received) orgBox.append(el('p', { class: 'pmw-note' }, 'Окрім власних видатків, у ' + y + ' році організація отримала від органів влади ' + fmtMoney(yd.received) + ' за тими самими програмами 8410/8420. Ця сума не входить у видатки вище, щоб ті самі гроші не порахувалися двічі: коли їх заплатили організації і коли вона їх витратила.'));
         orgBox.append(el('div', { class: 'pmw-table-wrap' }, tbl), o.detail ? el('p', { class: 'pmw-note' }, 'Натисніть на статтю, щоб побачити, кому саме й за що заплачено у ' + y + ' році.') : null);
       } else orgBox.append(el('p', { class: 'pmw-muted' }, 'За ' + y + ' рік платежів цієї організації немає. Оберіть інший рік угорі.'));
       if (!o.detail) {
