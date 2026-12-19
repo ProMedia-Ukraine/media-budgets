@@ -45,3 +45,34 @@
     });
   });
 })();
+
+// ---------- Віконце «Спитати, як це працює» (/api/ask) ----------
+(function () {
+  const f = document.getElementById('ask-form'); if (!f) return;
+  const q = document.getElementById('ask-q'), b = document.getElementById('ask-btn'), a = document.getElementById('ask-a');
+  const esc = (t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const okUrl = (u) => /^(https:\/\/(budgets\.promedia\.report|prozorro\.gov\.ua|atlas\.promedia\.report|spending\.gov\.ua|openbudget\.gov\.ua)\/|#|\/)/.test(u);
+  const md = (t) => {
+    let h = esc(t)
+      .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, x, u) => okUrl(u) ? '<a href="' + u.replace('https://budgets.promedia.report/methodology/', '') + '">' + x + '</a>' : x)
+      .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+    const lines = h.split(/\n/); let out = '', inList = false;
+    lines.forEach((l) => { const m = l.match(/^\s*[-•]\s+(.*)/);
+      if (m) { if (!inList) { out += '<ul>'; inList = true; } out += '<li>' + m[1] + '</li>'; }
+      else { if (inList) { out += '</ul>'; inList = false; } if (l.trim()) out += '<p>' + l + '</p>'; } });
+    return out + (inList ? '</ul>' : '');
+  };
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const question = q.value.trim(); if (question.length < 3) return;
+    b.disabled = true; a.innerHTML = '<p class="note">Шукаю в методології й даних…</p>';
+    try {
+      const r = await fetch('/api/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ question }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) a.innerHTML = '<p class="err">' + esc(d.message || 'Не вдалося отримати відповідь.') + '</p>';
+      else a.innerHTML = '<div class="ans">' + md(d.answer || '') + '</div><p class="note">Відповідь ШІ за методологією й даними сайту. Перевіряйте цифри за посиланнями «джерело».</p>';
+    } catch (err) { a.innerHTML = '<p class="err">Немає з’єднання. Спробуйте ще раз.</p>'; }
+    b.disabled = false;
+  });
+  q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); f.requestSubmit(); } });
+})();
