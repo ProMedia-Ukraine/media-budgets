@@ -13,10 +13,9 @@
 
 ДЖЕРЕЛА (лише ці; ключі не потрібні)
 - Є-Data (Казначейство): GET https://api.spending.gov.ua/api/v2/api/transactions/?payers_edrpous=<ЄДРПОУ>&startdate=YYYY-MM-DD&enddate=YYYY-MM-DD (або recipt_edrpous=). Фільтр kpk= працює лише з однією датою. Не більше 2 запитів на секунду: за перевищення API блокує IP. Казначейство платить і в суботу.
-- Відкритий бюджет: https://openbudget.gov.ua (касове виконання місцевих бюджетів за програмами 8410 і 8420; держбюджет за КПКВК). Касові суми накопичувальні з початку року: для неповного року порівнюй за ті самі місяці.
-- Prozorro: https://prozorro.gov.ua/tender/<tenderID> (не більше 1 запиту на секунду).
-- Атлас медіа: https://atlas.promedia.report/data/media-directory.json і сторінки /media/<id>.
-- Для назв і організаційно-правової форми — ЄДР (usr.minjust.gov.ua).
+- Відкритий бюджет: сайт openbudget.gov.ua може повертати 403 — користуйся API. Місцеві бюджети: GET https://api.openbudget.gov.ua/api/public/localBudgetData?budgetCode=<код>&budgetItem=EXPENSES&classificationType=PROGRAM&period=MONTH&year=<рік>. Державний бюджет: /api/public/generalData (опис ендпоінтів — Swagger API). Касові суми НАКОПИЧУВАЛЬНІ з початку року: бери значення на кінець останнього місяця, вказаного в твердженні, а не суму місяців. Бери всі фонди разом (FUND_TYP=T) і підсумок програми без розбивки за КЕКВ (COD_CONS_EK=0000). «План» у держпрограмах — річний план зі змінами.
+- Prozorro (не більше 1 запиту/с): prozorro.gov.ua/api/tenders/<tenderID>/summary → внутрішній id → https://public-api.prozorro.gov.ua/api/2.5/tenders/<id>/contracts. Статус бери з самого договору: у тілі закупівлі він буває застарілим. Сума — value.amount договору (з ПДВ, якщо valueAddedTaxIncluded=true).
+- Атлас медіа: сторінка /media/<id> рендериться JavaScript. Дані картки — у https://atlas.promedia.report/data/brand-buckets/<перший символ після «atlas-»>.json, ЄДРПОУ власника — у полі entities[].code. Зауваж: Атлас — продукт самої ПроМедіа, тож для atlas_link це перевірка відтворюваності посилання, а не незалежне джерело.
 
 ЗАБОРОНЕНО
 - Брати значення з файлів widget/data/*.json, з коду збирача чи з віджета сайту як доказ. Наші дані не можуть підтверджувати наші ж числа.
@@ -42,7 +41,7 @@
 
 РЕЗУЛЬТАТ
 1. verdicts.jsonl — один рядок JSON на кожне твердження вибірки:
-{"id": "...", "verdict": "confirmed|discrepancy|unverifiable|wrong_claim_format", "found_value": <що знайшов ти>, "severity": "critical|major|minor|null", "media_fit": "yes|no|unclear|null", "evidence": "<точний URL запиту чи сторінки>", "evidence_detail": "<який рядок або поле підтверджує, до 300 символів>", "method": "<як перевіряв, з підрахунками>", "checked_at": "<UTC>", "note": "<зауваження>"}
+{"id": "...", "verdict": "confirmed|discrepancy|unverifiable|wrong_claim_format", "found_value": <що знайшов ти: число; для тверджень із кількома полями — JSON-об'єкт із цими полями>, "severity": "critical|major|minor|null", "media_fit": "yes|no|unclear|null", "evidence": "<точний URL запиту чи сторінки>", "evidence_detail": "<який рядок або поле підтверджує, до 300 символів>", "method": "<як перевіряв, з підрахунками>", "checked_at": "<UTC>", "note": "<зауваження>"}
 2. summary.md — підсумок за типами й вердиктами; усі discrepancy з поясненням; зауваження до формулювань на сайті; чесний опис обмежень твоєї перевірки; назва й версія твоєї моделі.
 
 Пиши українською. Не пропускай тверджень: якщо не встиг, постав unverifiable з причиною «не перевірено».

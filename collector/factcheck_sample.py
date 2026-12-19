@@ -59,12 +59,14 @@ def build(data, seed):
             lm = v.get("lastMonth", 12)
             add("budget_total", f"{b['name']} (код {b['code']}) у {y} році касово витратив на програми 8410 і 8420 {money(v['fact'])}"
                 + (f" (дані за січень–{lm}-й місяць)" if lm < 12 else ""), v["fact"], "openbudget.gov.ua",
-                f"Бюджет {b['code']}, видатки за програмною класифікацією, програми 8410 і 8420, касове виконання {y}, сума за місяці 1–{lm}.",
+                f"Бюджет {b['code']}: localBudgetData, програмна класифікація, програми 8410 і 8420, касове виконання {y} станом на кінець {lm}-го місяця (значення накопичувальні — брати місяць {lm}, а не суму місяців), усі фонди разом, підсумок програми без розбивки за КЕКВ.",
                 budget=b["code"], year=y)
         prog_rows = [(b, y, p, a) for b, y in rows for p, a in b["years"][y].get("programs", {}).items() if a]
         for b, y, p, a in pick(prog_rows, TYPES["budget_program"]):
-            add("budget_program", f"{b['name']} у {y} році касово витратив за програмою {p} («{OB_PROG.get(p, p)}») {money(a)}",
-                a, "openbudget.gov.ua", f"Бюджет {b['code']}, програмна класифікація, ТПКВКМБ {p}, касове виконання {y}.",
+            lm = b["years"][y].get("lastMonth", 12)
+            add("budget_program", f"{b['name']} у {y} році касово витратив за програмою {p} («{OB_PROG.get(p, p)}») {money(a)}"
+                + (f" (дані за січень–{lm}-й місяць)" if lm < 12 else ""),
+                a, "openbudget.gov.ua", f"Бюджет {b['code']}: localBudgetData, ТПКВКМБ {p}, касове виконання {y} станом на кінець {lm}-го місяця (накопичувально), усі фонди разом, підсумок програми.",
                 budget=b["code"], year=y)
 
     state = load(data, "state.json")
@@ -72,8 +74,10 @@ def build(data, seed):
         rows = [(p, y) for p in state["programs"] for y, v in p["years"].items() if v.get("fact")]
         for p, y in pick(rows, TYPES["state_program"]):
             v = p["years"][y]
-            add("state_program", f"Програма держбюджету КПКВК {p['code']} («{p['name'][:120]}») у {y} році: касові видатки {money(v['fact'])}, план {money(v.get('plan') or 0)}",
-                v["fact"], "openbudget.gov.ua", f"Державний бюджет, КПКВК {p['code']}, касове виконання й план на рік {y}.",
+            lm = (state.get("lastMonth") or {}).get(y, 12)
+            add("state_program", f"Програма держбюджету КПКВК {p['code']} («{p['name']}») у {y} році: касові видатки {money(v['fact'])}"
+                + (f" за січень–{lm}-й місяць" if lm < 12 else "") + f"; річний план зі змінами {money(v.get('plan') or 0)}",
+                v["fact"], "openbudget.gov.ua", f"api.openbudget.gov.ua/api/public/generalData, державний бюджет, програмна класифікація, КПКВК {p['code']}, рік {y}: касове виконання станом на кінець {lm}-го місяця (накопичувально) і річний план зі змінами, усі фонди. Назву програми можна звірити з довідником KPK за цей рік.",
                 code=p["code"], year=y, plan=v.get("plan"))
 
     names = {}
@@ -150,7 +154,7 @@ def build(data, seed):
         rows = [dict(zip(fields, c)) for c in pz["contracts"]]
         for c in pick(rows, TYPES["prozorro_contract"]):
             add("prozorro_contract", f"Договір {c['contractID']} (закупівля {c['tenderID']}): замовник «{c['buyer']}», постачальник «{', '.join(c['suppliers']) if isinstance(c['suppliers'], list) else c['suppliers']}», сума {money(c['amount'])}, CPV {c['cpv']}, статус «{c['status']}», предмет «{(c.get('title') or '')[:150]}»",
-                c["amount"], "prozorro.gov.ua", f"https://prozorro.gov.ua/tender/{c['tenderID']} → розділ договорів, договір {c['contractID']}.",
+                c["amount"], "prozorro.gov.ua", f"prozorro.gov.ua/api/tenders/{c['tenderID']}/summary → внутрішній id → public-api.prozorro.gov.ua/api/2.5/tenders/<id>/contracts → договір {c['contractID']}. Статус брати з самого договору (у тілі закупівлі він може бути застарілим). Сума — value.amount договору (з ПДВ, якщо valueAddedTaxIncluded=true). Предмет — назва закупівлі (title).",
                 contractID=c["contractID"], tenderID=c["tenderID"])
 
     sg = load(data, "signals.json")
@@ -165,7 +169,7 @@ def build(data, seed):
     for o, a in pick(at_rows, TYPES["atlas_link"]):
         add("atlas_link", f"Організація {o['name']} (ЄДРПОУ {o['edrpou']}) пов'язана з карткою Атласу медіа «{a.get('name') or a['id']}»" + (f" ({a['city']})" if a.get("city") else ""),
             a["url"], "atlas.promedia.report",
-            f"Відкрити {a['url']}; перевірити, що картка існує і що медіа належить цій організації (ЄДРПОУ або назва власника на картці чи в media-directory.json).",
+            f"Картка {a['url']} рендериться JavaScript; її дані — у atlas.promedia.report/data/brand-buckets/<перший символ після «atlas-»>.json (запис з цим id, поле entities[].code — ЄДРПОУ власника). Перевірити, що запис існує і ЄДРПОУ збігається.",
             edrpou=o["edrpou"])
 
     rnd.shuffle(out)
