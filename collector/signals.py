@@ -49,6 +49,7 @@ CONTRACT = re.compile(r"(?:дог\w*\.?|договор\w*|д-р)\s*№?\s*([\w/.
 import sys  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from recipients import is_person, BANK_RE  # noqa: E402
+LABOR_PAY = re.compile(r"(зарплат|заробітн|заробiтн|відпускн|вiдпускн|лікарнян|лiкарнян|оплат\w* праці|оплат\w* працi)", re.I)
 
 
 def ld(path):
@@ -161,8 +162,11 @@ def main():
                     ys[y], year=int(y), region=region, recipient=key, level="local")
 
     # --- платежі: дроблення й виплати фізособам
+    rs = ld(f"{D}/recipients-state.json") or {}
+    state_ids = {x.get("detail") for x in rs.get("orgs", [])} | {x.get("edrpou") for x in rs.get("orgs", [])}
     for f in glob.glob(f"{D}/orgs/*.json"):
         o = ld(f)
+        o_level = "state" if (os.path.basename(f)[:-5] in state_ids or o.get("edrpou") in state_ids) else "local"
         pays = o.get("payments") or []
         # дроблення: 3+ платежі одному отримувачу за 90 днів у діапазоні 150–200 тис.
         near = defaultdict(list)
@@ -190,13 +194,17 @@ def main():
             rcode = (p[8] if len(p) > 8 else "") or ""
             if BANK_RE.search(cp or "") or len(rcode.strip()) == 8:
                 continue
+            # Звичайні трудові виплати працівнику (зарплата, відпускні, лікарняні) не сигналимо: це не те, що шукаємо,
+            # а ім'я працівника в сигналі нічого не додає (рішення Андрія Яніцького після фактчеку 19.12.2026).
+            if LABOR_PAY.search(det or ""):
+                continue
             if PERSON_PAY.search(det or ""):
                 add("person", f"{o['name']} → {cp}: {amt/1e3:.0f} тис. грн ({PERSON_PAY.search(det).group(0).lower()}…)",
                     f"Платіж {p[0]} фізособі з призначенням: «{det[:160]}». Сума нетипово велика для такого виду виплати.",
-                    amt, org=o.get("edrpou"), level="local", date=p[0])
+                    amt, org=o.get("edrpou"), level=o_level, date=p[0])
             elif amt >= PERSON_ANY:
                 add("person", f"{o['name']} → {cp}: {amt/1e3:.0f} тис. грн одним платежем фізособі",
-                    f"Платіж {p[0]}: «{(det or '')[:160]}».", amt, org=o.get("edrpou"), level="local", date=p[0])
+                    f"Платіж {p[0]}: «{(det or '')[:160]}».", amt, org=o.get("edrpou"), level=o_level, date=p[0])
 
     # --- державний рівень: висвітлення/реклама ЦОВів (якщо зібрано)
     if covs:
