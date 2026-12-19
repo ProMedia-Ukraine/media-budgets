@@ -42,6 +42,31 @@ EXCLUDE = re.compile(r"(банер|бaнер|білборд|бiлборд|біг
                      r"аукціон|аукцiон|опитув|навчан|тренінг|семінар|конференц|виставк|фестивал|форум|концерт|свят|"
                      r"оренд|монтаж\w* та демонтаж|конструкц|лайтбокс|світлов|вітрин|оформлен\w* (фасад|примiщ|приміщ)|"
                      r"брендуван|консультац\w* послуг\w* (у|в) сфер\w* управл|зовнішн\w* реклам|зовнiшн\w* реклам|відеоспостереж|вiдеоспостереж|домофон|кабельн\w* телебач|телебачення для|IPTV|антен|обладнан)", re.I)
+# Розподіл за предметом закупівлі (рішення Андрія Яніцького 19.12.2026 після фактчеку):
+# коди реклами й PR охоплюють багато немедійного (вакансії на job-сайтах, наліпки, SEO, помилкові коди),
+# тому договори з цих груп вважаємо медійними лише тоді, коли предмет прямо вказує на медіа.
+# Ведення власних сторінок у соцмережах (SMM), таргетинг і «діджитал» без згадки медіа — не оплата медіа: інша реклама.
+MEDIA_TITLE = re.compile(r"(ефір|ефiр|телеба|телебе|телеві|телевi|радіо|радiо|газет|журнал|друкован\w* видан|засоб\w* масов|\bмедіа|\bмедiа|"
+                         r"висвітл|висвiтл|публікац|публiкац|відео|вiдео|ролик|фільм|фiльм|серіал|серiал|сюжет|інформаційн\w* агентств|"
+                         r"новин|онлайн[- ]видан|інтернет[- ]видан|подкаст|трансляц|мовлен|"
+                         r"реклам\w* (в|у) (мереж\w* )?інтернет|розміщ\w* (інформац|матеріал|реклам|статт|оголошен\w* (в|у) (газет|ЗМІ|медіа))|"
+                         r"розмiщ\w* (iнформац|матерiал|реклам)|інформаційн\w* продукц)", re.I)
+MEDIA_ABBR = re.compile(r"\bЗМІ\b|\bЗМI\b|\bТБ\b")
+NONMEDIA_TITLE = re.compile(r"(вакансі|вакансi|резюме|наліпк|налiпк|наклейк|\bSEO\b|пошуков\w* оптиміз|водопостач|водовідвед|водовiдвед|абонентськ\w* обслуг|"
+                            r"тендер|закупівел|закупiвел|маркетплейс|сіт[іи]-?лайт|постер|макет|магніт|магнiт|пакет|упаков|футболк|ручк|"
+                            r"дослідж\w* ринку|маркетингов\w* дослідж|опитуван|біл-?борд|бiл-?борд|білборд|зовнішн\w* носі|зовнiшн\w* носi|промотур)", re.I)
+OWN_CPV_GROUPS = ("video", "broadcast", "agency")  # коди самі описують медійну послугу
+
+
+def is_media(group, title):
+    t = title or ""
+    if NONMEDIA_TITLE.search(t):
+        return False
+    if group in OWN_CPV_GROUPS:
+        return True
+    return bool(MEDIA_TITLE.search(t) or MEDIA_ABBR.search(t))
+
+
 BUYER_TYPES = [
     ("Комунальні підприємства", re.compile(r"(КОМУНАЛЬН\w* (НЕКОМЕРЦ\w* )?ПІДПРИЄМ|\bКП\b|\bКНП\b|КОМУНАЛЬНЕ ПІДПРИЄМСТВО)", re.I)),
     ("Державні підприємства й компанії", re.compile(r"(ДЕРЖАВН\w* ПІДПРИЄМ|ДЕРЖАВН\w* НЕКОМЕРЦ\w* ТОВАРИСТВ|\bДНТ\b|\bДП\b|АКЦІОНЕРН\w* ТОВАРИСТВ|\bАТ\b|\bПАТ\b|\bПРАТ\b|ДОЧІРН)", re.I)),
@@ -197,18 +222,20 @@ def main():
         buyer = (c.get("buyer") or {}).get("name") or ((c.get("buyer") or {}).get("identifier") or {}).get("legalName") or ""
         sup = "; ".join(s.get("name") or (s.get("identifier") or {}).get("legalName") or "" for s in c.get("suppliers") or [])
         out_rows.append([c["_week"], c["contractID"], tid, buyer, buyer_type(buyer), sup, round(float((c.get("value") or {}).get("amount") or 0), 2),
-                         group_of.get(c["_cpv"], ""), c["_cpv"], c.get("status") or "", ttl[:240]])
+                         group_of.get(c["_cpv"], ""), c["_cpv"], c.get("status") or "", ttl[:240],
+                         1 if is_media(group_of.get(c["_cpv"], ""), ttl) else 0])
     out_rows.sort(key=lambda r: (r[0], r[1]), reverse=True)
     by_type = defaultdict(lambda: defaultdict(float))
     for r in out_rows:
-        by_type[r[0][:4]][r[4]] += r[6]
+        if r[11]:
+            by_type[r[0][:4]][r[4]] += r[6]
     out = {
         "source": "Prozorro (prozorro.gov.ua): договори за кодами ДК 021 реклами, PR, виробництва відео, теле- й радіопослуг, інформагентств",
         "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "since": a.since,
         "cpv": {g: cs for g, cs in CPV.items()},
         "groups": GROUP_NAMES,
-        "fields": ["week", "contractID", "tenderID", "buyer", "buyerType", "suppliers", "amount", "group", "cpv", "status", "title"],
+        "fields": ["week", "contractID", "tenderID", "buyer", "buyerType", "suppliers", "amount", "group", "cpv", "status", "title", "media"],
         "contracts": out_rows,
         "byType": {y: {k: round(v, 2) for k, v in d.items()} for y, d in by_type.items()},
         "excluded": excluded,

@@ -75,6 +75,7 @@ def main():
             "stateCoveragePrograms": {y: len(p) for y, p in ((covs or {}).get("programs") or {}).items()},
             "prozorroContracts": len((pz or {}).get("contracts", [])),
             "prozorroExcluded": (pz or {}).get("excluded"),
+            "prozorroNonMedia": sum(1 for r in (pz or {}).get("contracts", []) if len(r) > 11 and not r[11]),
             "signals": len((sg or {}).get("signals", [])),
         },
         "validate": {
@@ -98,6 +99,8 @@ def main():
                 "Додаткові винятки для органів держвлади": SC.EXCLUDE_STATE.pattern,
                 "Отримувач — орган влади (не медіа)": C.GOV.pattern,
                 "Prozorro: предмети, які не є медійними послугами": PZ.EXCLUDE.pattern,
+                "Prozorro: реклама й PR вважаються медійними, лише якщо предмет містить": PZ.MEDIA_TITLE.pattern + " або " + PZ.MEDIA_ABBR.pattern,
+                "Prozorro: попри код — не медіа (вакансії, наліпки, SEO, водопостачання тощо)": PZ.NONMEDIA_TITLE.pattern,
             },
             "stateBudgetCode": SC.STATE_BUDGET,
             "agencies": [{"id": x["id"], "name": x["name"], "prefix": x["prefix"], "prefixFrom": x.get("prefixFrom") or {}} for x in AG.AGENCIES],

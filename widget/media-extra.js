@@ -321,7 +321,10 @@
     function renderProzorro() {
       const y = ctx.year || String(new Date().getFullYear());
       const F = pz.fields.reduce((o, k, i) => ((o[k] = i), o), {});
-      const inYear = pz.contracts.filter((r) => r[F.week].startsWith(y));
+      const hasM = F.media != null;
+      const allYear = pz.contracts.filter((r) => r[F.week].startsWith(y));
+      const other = hasM ? allYear.filter((r) => !r[F.media]) : [];
+      const inYear = hasM ? allYear.filter((r) => (ui.pzOther ? !r[F.media] : r[F.media])) : allYear;
       const types = {}; inYear.forEach((r) => { types[r[F.buyerType]] = (types[r[F.buyerType]] || 0) + r[F.amount]; });
       const q = (ui.pzQ || '').toLowerCase();
       const list = inYear.filter((r) => (!ui.pzType || r[F.buyerType] === ui.pzType) && (!ui.pzGroup || r[F.group] === ui.pzGroup) &&
@@ -344,8 +347,13 @@
         el('td', null, fmtMoney(r[F.amount])))));
       pzCard.replaceChildren(
         el('h3', null, 'Закупівлі медійних послуг у Prozorro'),
-        el('p', { class: 'pmw-muted' }, y + ' рік. Договори на рекламу, зв\u2019язки з громадськістю, виробництво відео й фільмів, теле- й радіопослуги та послуги інформагентств (за кодами ДК 021). Тут видно замовників, яких немає в казначейських даних: комунальні й державні підприємства, а також університети, лікарні, заклади культури. Зовнішню рекламу, поліграфію, сувеніри й заходи відсіяно за предметом закупівлі. Суми — вартість договорів, а не фактичні оплати. Знайдено ' + inYear.length.toLocaleString('uk-UA') + ' договорів на ' + fmtM(tsum) + ' млн грн.'),
-        tbox, gseg, el('div', { class: 'pmw-controls' }, inp),
+        el('p', { class: 'pmw-muted' }, y + ' рік. Договори на рекламу, зв\u2019язки з громадськістю, виробництво відео й фільмів, теле- й радіопослуги та послуги інформагентств (за кодами ДК 021). Тут видно замовників, яких немає в казначейських даних: комунальні й державні підприємства, а також університети, лікарні, заклади культури. Зовнішню рекламу, поліграфію, сувеніри й заходи відсіяно за предметом закупівлі. Договори з кодами реклами й PR враховуємо як медійні лише тоді, коли предмет прямо вказує на медіа (ефір, газета, ЗМІ, публікації, розміщення матеріалів); решту показуємо окремо. Суми — вартість договорів (зазвичай з ПДВ), а не фактичні оплати. ' + (ui.pzOther ? 'Інша або невизначена реклама: ' : 'Медійних договорів: ') + inYear.length.toLocaleString('uk-UA') + ' на ' + fmtM(tsum) + ' млн грн.'),
+        tbox, gseg,
+        hasM ? el('div', { class: 'pmw-chips' },
+          el('button', { class: 'pmw-chipbtn', 'aria-pressed': String(!ui.pzOther), onclick: () => { ui.pzOther = false; ui.pzLim = 30; renderProzorro(); } }, 'Медійні за предметом'),
+          el('button', { class: 'pmw-chipbtn', 'aria-pressed': String(!!ui.pzOther), onclick: () => { ui.pzOther = true; ui.pzLim = 30; renderProzorro(); } }, 'Інша або невизначена реклама (' + other.length.toLocaleString('uk-UA') + ' дог., ' + fmtM(sum(other, (r) => r[F.amount])) + ' млн)')) : null,
+        ui.pzOther ? el('p', { class: 'pmw-note' }, 'Ці договори мають рекламні чи медійні коди ДК 021, але з предмета закупівлі не видно, що гроші йдуть медіа: вакансії на job-сайтах, наліпки, SEO, ведення власних сторінок у соцмережах, загальне «рекламні та маркетингові послуги», помилкові коди. До суми медійних закупівель вони не входять. Частина з них може бути медійною — перевіряйте за посиланням.') : null,
+        el('div', { class: 'pmw-controls' }, inp),
         el('div', { class: 'pmw-table-wrap pmw-paywrap' }, el('table', { class: 'pmw-table pmw-paytable' }, el('thead', null, el('tr', null, el('th', null, 'Договір'), el('th', null, 'Замовник, постачальник, предмет'), el('th', null, 'Сума'))), tb)),
         el('p', { class: 'pmw-note' }, 'Показано ' + Math.min(lim, list.length) + ' з ' + list.length + ' договорів на ' + fmtMoney(sum(list, (r) => r[F.amount])) + '. Номер договору веде на закупівлю в Prozorro. Відбір автоматичний за кодами й предметом закупівлі: перевіряйте кожен договір за посиланням.'),
         list.length > lim ? el('button', { class: 'pmw-btn', onclick: () => { ui.pzLim = lim + 100; renderProzorro(); } }, 'Показати ще') : null);
