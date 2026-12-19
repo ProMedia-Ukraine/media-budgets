@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-19T10:05:58+00:00",
+ "generatedAt": "2026-12-19T10:48:28+00:00",
  "data": {
   "localBudgetsChecked": 1646,
   "localBudgetsWithSpending": 190,
@@ -10,10 +10,10 @@
   ],
   "localLastMonth": {
    "2025": 12,
-   "2024": 12,
-   "2026": 10
+   "2026": 10,
+   "2024": 12
   },
-  "localGeneratedAt": "2026-12-18T14:02:23Z",
+  "localGeneratedAt": "2026-12-19T07:49:24Z",
   "statePrograms": 14,
   "recipientsOrgs": 618,
   "coverageRecipients": 784,
@@ -310,5 +310,13 @@
     "2026": 0.9832
    }
   }
+ },
+ "factcheck": {
+  "n": 110,
+  "types": 10,
+  "minConfirmed": 0.97,
+  "maxUnverifiable": 0.15,
+  "minMediaFit": 0.9,
+  "result": null
  }
 }

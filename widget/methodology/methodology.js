@@ -20,6 +20,7 @@
     coverage: (v) => Object.keys(v).length ? 'Зараз: ' + Object.keys(v).sort().map((y) => y + ' — ' + nf(v[y] * 100, 1) + '%').join(', ') + '.' : '',
     agcov: (v) => v && Object.keys(v).length ? 'Останній результат: ' + Object.entries(v).map(([a, ys]) => AGN[a] + ' ' + Object.keys(ys).sort().map((y) => y + ' — ' + nf(ys[y] * 100, 1) + '%').join(', ')).join('; ') + '.' : '',
     recheck: (v) => v && v.checked ? 'Останній результат: ' + v.ok + ' з ' + v.checked + ' збігаються' + (v.retried ? ', повторний запит знадобився ' + v.retried + ' раз(и)' : '') + '.' : '',
+    fcstatus: (v) => v ? 'Останній фактчек (вибірка ' + v.seed + (v.model ? ', ' + v.model : '') + '): підтверджено ' + Math.round(v.confirmedShare * 1000) / 10 + '% перевірених тверджень, критичних розбіжностей — ' + v.critical + ', неперевірених — ' + Math.round(v.unverifiableShare * 100) + '%.' : '<b>Перший запуск готується:</b> результати опублікуємо після першої перевірки.',
     goldstatus: (v) => v ? '' : '<b>Цей рівень зараз готується:</b> вибірку розмічає людина; точність опублікуємо, щойно розмітку буде завершено.',
     patterns: (v) => Object.entries(v).map(([k, p]) => '<p><b>' + esc(k) + '</b></p><pre>' + esc(p) + '</pre>').join(''),
     agencies: (v) => '<table><thead><tr><th>Відомство</th><th>Коди програм (КПКВК)</th></tr></thead><tbody>' + v.map((a) => {
@@ -35,10 +36,11 @@
     m.corrections = c ? c.corrections : [];
     document.querySelectorAll('[data-m]').forEach((n) => {
       const v = get(m, n.dataset.m);
+      if (v == null && /^(fcstatus|goldstatus)$/.test(n.dataset.f)) { n.innerHTML = F[n.dataset.f](null); return; }
       if (v == null) { if (n.classList.contains('result')) n.remove(); else n.textContent = '—'; return; }
       const f = F[n.dataset.f];
       const out = f ? f(v) : esc(v);
-      if (/^(patterns|agencies|cpv|corrections|goldstatus)$/.test(n.dataset.f)) n.innerHTML = out; else n.innerHTML = out;
+      if (/^(patterns|agencies|cpv|corrections|goldstatus|fcstatus)$/.test(n.dataset.f)) n.innerHTML = out; else n.innerHTML = out;
       if (n.classList.contains('result') && !out) n.remove();
     });
   });
