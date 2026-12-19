@@ -51,7 +51,7 @@ CAT_NAMES = {"content": "Закупівля контенту в телекана
              "rent": "Оренда", "communications": "Зв'язок і трансляція", "printing": "Друк і розповсюдження",
              "other": "Інші витрати", "services": "Оплата медійних послуг органами влади"}
 BANK_RE = re.compile(r"(банк|ПУМБ|ПРИВАТ|ОЩАД|\bОТП\b|А-БАНК|СЕНС|УНІВЕРСАЛ|УКРЕКСІМ|РАЙФФАЙЗЕН|КРЕДІ|КРЕДО|ІДЕЯ БАНК|ГЛОБУС)", re.I)
-# ПІБ у тексті призначення («Бекешев О.А», «Петренко І. І.») — маскуємо
+# (раніше тут маскувалися ПІБ; з 19.12.2026 показуємо дані Є-Data без змін)
 NAME_IN_TEXT = re.compile(r"[А-ЯІЇЄҐ][а-яіїєґ'’`]+\s+[А-ЯІЇЄҐ]\.\s?[А-ЯІЇЄҐ]\.?|[А-ЯІЇЄҐ]\.\s?[А-ЯІЇЄҐ]\.\s?[А-ЯІЇЄҐ][а-яіїєґ'’`]+")
 FULLNAME_RE = re.compile(r"^[А-ЯІЇЄҐA-Z][а-яіїєґ'’`-]+\s+[А-ЯІЇЄҐ][а-яіїєґ'’`-]+\s+[А-ЯІЇЄҐ][а-яіїєґ'’`-]+$|^[А-ЯІЇЄҐ'’`-]{2,}\s+[А-ЯІЇЄҐ'’`-]{2,}\s+[А-ЯІЇЄҐ'’`-]{2,}$")
 ORG_MARK = re.compile(r"(\b(ТОВ|ПП|ПАТ|ПРАТ|АТ|КП|ДП|ГО|БО|ТзОВ|ФОП|ФО-П)\b|[Фф]іл[іi]я|[Уу]правлін|[Рр]ада\b|[Цц]ентр|[Кк]омпан|[Рр]едакц|\")")
@@ -172,21 +172,14 @@ def main():
                 cat = "content"
             if cat not in ("salary", "taxes") and rec != payer and not BANK_RE.search(rname):
                 cp_name = clean_name(rname)
-                if is_person(cp_name):
-                    cp_name = "Фізична особа"
-                    rec_key = "person"
-                else:
-                    rec_key = rec
+                rec_key = rec
                 cp = o["counterparties"][rec_key]; cp["name"] = cp_name; cp["amount"] += amt; cp["n"] += 1
         yd = o["years"][y]
         yd["total"] += amt; yd["cats"][cat] += amt; yd["monthly"][m] += amt
         o.setdefault("kekv", defaultdict(float))[(y, str(t.get("kekv") or ""))] += amt
-        if cat not in ("salary", "taxes") and not BANK_RE.search(rname):
+        if True:  # усі платежі, як їх публікує Є-Data, включно з зарплатними, податковими й виплатами фізособам
             cp = clean_name(rname)
-            if is_person(cp):
-                cp = "Фізична особа"
             det = re.sub(r"^[*0-9/;,\s]*(\d{7}[;,]\s*\d{4}[;,]?)?\s*", "", t.get("payment_details") or "")
-            det = NAME_IN_TEXT.sub("[ПІБ]", det)
             o.setdefault("pay", []).append([t["trans_date"][:10], cp, round(amt, 2), str(t.get("kekv") or ""), CAT_NAMES.get(cat, cat), det[:200]])
         o["budgets"][bc] += amt
 

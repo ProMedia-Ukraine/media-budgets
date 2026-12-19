@@ -139,10 +139,6 @@ def main():
 
     person = re.compile(r"^[А-ЯІЇЄҐ][а-яіїєґ'’`-]+\s+[А-ЯІЇЄҐ][а-яіїєґ'’`-]+\s+[А-ЯІЇЄҐ][а-яіїєґ'’`-]+$|^[А-ЯІЇЄҐ'’`-]{2,}\s+[А-ЯІЇЄҐ'’`-]{2,}\s+[А-ЯІЇЄҐ'’`-]{2,}$")
     orgm = re.compile(r"(\b(ТОВ|ПП|ПАТ|ПРАТ|АТ|КП|ДП|ТзОВ|ФОП|ФО-П)\b|[Рр]едакц|\")")
-    for t in hits:
-        nm = re.sub(r"\s+", " ", t["recipt_name"] or "").strip()
-        if person.match(nm) and not orgm.search(nm):
-            t["recipt_name"] = "Фізична особа"; t["recipt_edrpou"] = "person"
     recips, payers = {}, {}
     for t in hits:
         y, m, amt = t["trans_date"][:4], int(t["trans_date"][5:7]) - 1, float(t["amount"] or 0)
