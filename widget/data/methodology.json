@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-19T14:49:06+00:00",
+ "generatedAt": "2026-12-19T17:02:48+00:00",
  "data": {
   "localBudgetsChecked": 1646,
   "localBudgetsWithSpending": 190,
@@ -15,7 +15,7 @@
   },
   "localGeneratedAt": "2026-12-19T12:18:18Z",
   "statePrograms": 14,
-  "recipientsOrgs": 618,
+  "recipientsOrgs": 651,
   "coverageRecipients": 784,
   "stateCoverageRecipients": 117,
   "stateCoveragePrograms": {
@@ -25,7 +25,7 @@
   "prozorroContracts": 10131,
   "prozorroExcluded": 1476,
   "prozorroNonMedia": 2769,
-  "signals": 67
+  "signals": 99
  },
  "validate": {
   "independentTolerance": 0.005,
@@ -294,7 +294,11 @@
   "MIN_PAY": 1000000.0
  },
  "results": {
-  "localEdataCoverage": {},
+  "localEdataCoverage": {
+   "2024": 0.0,
+   "2026": 0.9832,
+   "2025": 0.9842
+  },
   "agenciesEdataCoverage": {
    "mincult": {
     "2025": 0.9495,
