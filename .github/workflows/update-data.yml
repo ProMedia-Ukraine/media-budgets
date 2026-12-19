@@ -347,7 +347,9 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           (cd collector && python methodology.py --data ../widget/data --out ../widget/data/methodology.json)
-          git add widget/data/qa.json widget/data/methodology.json
+          # нова вибірка для незалежного фактчекера (ТЗ: collector/qa/factcheck/TZ.md)
+          (cd collector && python factcheck_sample.py --data ../widget/data --seed "$(date -u +%Y-%m-%d)")
+          git add widget/data/qa.json widget/data/methodology.json collector/qa/factcheck/sample.json
           git commit -m "Контроль якості й методологія: $(date -u +%Y-%m-%d)" || true
           git pull --rebase origin main && git push origin HEAD:main
           [ "${{ steps.qa.outputs.code }}" = "0" ]
