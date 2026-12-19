@@ -304,6 +304,7 @@
       const gd = new Date(cs.generatedAt);
       csCard.replaceChildren(
         el('h3', null, 'Органи державної влади платять медіа'),
+        cs.incomplete && cs.incomplete.missingDays ? el('p', { class: 'pmw-callout' }, el('b', null, 'Тестові неповні дані. '), 'Бракує ' + cs.incomplete.missingDays + ' днів (' + cs.incomplete.missingFrom.join('') + ' — ' + cs.incomplete.missingTo.join('') + '): їх дозбере щомісячне оновлення. Суми нижче занижені.') : null,
         el('p', { class: 'pmw-muted' }, (Number(y) === gd.getUTCFullYear() ? y + ' рік, по ' + gd.toLocaleDateString('uk-UA') : y + ' рік') +
           '. Міністерства та інші центральні органи, обласні й районні державні (військові) адміністрації, суди, прокуратура, податкова платять медіа за висвітлення діяльності, оголошення, публікації, ефіри, рекламу, а також замовляють виробництво фільмів, серіалів і відеороликів. Ці гроші йдуть не з програм на медіа, а з програм «керівництва та управління» й інформаційних програм. Знайдено ' + n.toLocaleString('uk-UA') + ' платежів на ' + fmtM(s) + ' млн грн у ' + list.length + ' отримувачів.'),
         seg,

@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-19T09:19:55+00:00",
+ "generatedAt": "2026-12-19T10:05:58+00:00",
  "data": {
   "localBudgetsChecked": 1646,
   "localBudgetsWithSpending": 190,
@@ -17,11 +17,14 @@
   "statePrograms": 14,
   "recipientsOrgs": 618,
   "coverageRecipients": 784,
-  "stateCoverageRecipients": 0,
-  "stateCoveragePrograms": {},
+  "stateCoverageRecipients": 117,
+  "stateCoveragePrograms": {
+   "2025": 143,
+   "2026": 154
+  },
   "prozorroContracts": 10130,
   "prozorroExcluded": 1476,
-  "signals": 66
+  "signals": 67
  },
  "validate": {
   "independentTolerance": 0.005,

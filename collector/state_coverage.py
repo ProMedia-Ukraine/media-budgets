@@ -95,11 +95,12 @@ def main():
     ap.add_argument("--cache-dir", default=".cache/coverage-state")
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--no-refresh", action="store_true")
+    ap.add_argument("--offline", action="store_true", help="лише з кешу, без запитів (для тестової версії): позначає, по яку дату дані повні")
     ap.add_argument("--since", help="для тестів: почати з цієї дати (YYYY-MM-DD)")
     a = ap.parse_args()
     os.makedirs(a.cache_dir, exist_ok=True)
     today = date.today()
-    fresh_from = "9999" if a.no_refresh else (today - timedelta(days=45)).isoformat()
+    fresh_from = "9999" if (a.no_refresh or a.offline) else (today - timedelta(days=45)).isoformat()
 
     st = json.load(open(a.state, encoding="utf-8"))
     skip = {p["code"] for p in st["programs"]}
@@ -157,6 +158,15 @@ def main():
                "rows": keep([{f: x.get(f) for f in KEEP} for x in data])}
         json.dump(res, open(cache, "w", encoding="utf-8"), ensure_ascii=False)
         return res
+
+    complete_through = None
+    if a.offline:
+        have = set(os.listdir(a.cache_dir))
+        cached = lambda k, d: f"{'ALL' if k == '*' else k}_{d}.json" in have
+        missing_days = sorted({d for k, d in jobs if not cached(k, d)})
+        complete_through = {"missingDays": len(missing_days), "missingFrom": missing_days[:1], "missingTo": missing_days[-1:]}
+        jobs = [(k, d) for k, d in jobs if cached(k, d)]
+        print(f"Офлайн: бракує днів {len(missing_days)} ({missing_days[:1]}…{missing_days[-1:]}); запитів із кешу: {len(jobs)}", file=sys.stderr)
 
     rows, errors, done, scanned = [], [], 0, defaultdict(lambda: [0, 0.0])
     with ThreadPoolExecutor(a.workers) as ex:
@@ -250,6 +260,7 @@ def main():
         "payers": out_p,
         "hitIds": sorted(int(t["id"]) for t in hits if str(t.get("id") or "").isdigit()),
         "errors": len(errors),
+        "incomplete": complete_through,
     }
     tmp = a.out + ".tmp"
     json.dump(out, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
