@@ -82,14 +82,21 @@ def recheck(D, n, seed):
         q = f"payers_edrpous={payer}" if payer and str(payer).isdigit() else (f"recipt_edrpous={recip}" if recip else None)
         if not q:
             continue
-        try:
+        def find():
             rows = http_json(f"{EDATA}?{q}&startdate={d}&enddate={d}", timeout=120)
+            return next((r for r in rows if str(r.get("id")) == str(pid)), None)
+        good = lambda h: h and abs(float(h.get("amount") or 0) - float(amt)) < 0.01 and str(h.get("trans_date", ""))[:10] == d
+        try:
+            hit = find()
+            if not good(hit):  # Є-Data часом віддає неповну відповідь: перепитуємо, перш ніж визнати розбіжність
+                time.sleep(20)
+                hit = find()
+                res["retried"] = res.get("retried", 0) + 1
         except Exception:  # noqa
             res["unreachable"] += 1
             continue
         res["checked"] += 1
-        hit = next((r for r in rows if str(r.get("id")) == str(pid)), None)
-        if hit and abs(float(hit.get("amount") or 0) - float(amt)) < 0.01 and str(hit.get("trans_date", ""))[:10] == d:
+        if good(hit):
             res["ok"] += 1
         else:
             res["errors"].append({"source": src, "date": d, "amount": amt, "id": pid,
