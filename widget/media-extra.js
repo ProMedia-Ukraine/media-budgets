@@ -25,7 +25,41 @@
     const code = /^\d{8,10}$/.test(payer || '') ? 'payers_edrpous=' + payer : /^\d{8,10}$/.test(recip || '') ? 'recipt_edrpous=' + recip : null;
     return code ? 'https://api.spending.gov.ua/api/v2/api/transactions/?' + code + '&startdate=' + date + '&enddate=' + date : null;
   };
-  const srcA = (u) => (u ? el('a', { href: u, target: '_blank', rel: 'noopener', title: 'Запис Казначейства в API Є-Data' }, 'джерело') : null);
+  const srcA = (u, id) => (u ? el('a', { href: u, class: 'pmw-src', 'data-id': id || '', target: '_blank', rel: 'noopener', title: 'Показати запис Казначейства (живий запит до Є-Data)' }, 'джерело') : null);
+
+  // Картка платежу: по кліку «джерело» робимо живий запит до API Казначейства (Є-Data) і показуємо офіційний запис.
+  // Портал spending.gov.ua не має окремої адреси для платежу, тому показуємо запис тут і пояснюємо, як знайти його там.
+  function showSource(a) {
+    const host = a.closest('tr') || a.closest('li');
+    if (!host) return false;
+    const next = host.nextElementSibling;
+    if (next && next.classList.contains('pmw-srcrow')) { next.remove(); return true; }
+    const url = a.href, id = a.dataset.id;
+    const box = el('div', { class: 'pmw-srcbox' }, el('p', { class: 'pmw-muted' }, 'Запит до Казначейства (Є-Data)…'));
+    const row = host.tagName === 'TR' ? el('tr', { class: 'pmw-srcrow' }, el('td', { colspan: String(host.children.length) }, box)) : el('li', { class: 'pmw-srcrow' }, box);
+    host.after(row);
+    const q = new URL(url).searchParams;
+    const code = q.get('payers_edrpous') || q.get('recipt_edrpous'), who = q.get('payers_edrpous') ? 'платника' : 'отримувача', day = q.get('startdate');
+    fetch(url).then((r) => r.json()).then((rows) => {
+      const t = Array.isArray(rows) ? (rows.find((x) => String(x.id) === String(id)) || (id ? null : rows[0])) : null;
+      const how = el('p', { class: 'pmw-note' }, 'Як знайти цей платіж на порталі: ', el('a', { href: 'https://spending.gov.ua/new/transactions', target: '_blank', rel: 'noopener' }, 'spending.gov.ua → Пошук за трансакціями'), ' → «Фільтри» → дата оплати ' + new Date(day).toLocaleDateString('uk-UA') + ', код ЄДРПОУ ' + who + ' ' + code + '. ', el('a', { href: url, target: '_blank', rel: 'noopener' }, 'Відповідь API'), ' (JSON).');
+      if (!t) { box.replaceChildren(el('p', { class: 'pmw-warn' }, 'Казначейство зараз не повернуло цього запису (номер ' + (id || '—') + '). Можливо, портал тимчасово недоступний; спробуйте пізніше або знайдіть платіж вручну.'), how); return; }
+      const f = (k, v) => (v || v === 0 ? el('tr', null, el('th', null, k), el('td', null, String(v))) : null);
+      box.replaceChildren(
+        el('p', null, el('b', null, 'Запис Казначейства № ' + t.id), el('span', { class: 'pmw-muted' }, ' · отримано щойно з Є-Data (api.spending.gov.ua)')),
+        el('table', { class: 'pmw-table pmw-srctable' }, el('tbody', null,
+          f('Дата оплати', t.trans_date && new Date(t.trans_date).toLocaleDateString('uk-UA')),
+          f('Сума', fmtMoney(Number(t.amount)) + ' ' + (t.currency || '')),
+          f('Платник', (t.payer_name || '') + ' (ЄДРПОУ ' + t.payer_edrpou + ')'),
+          f('Отримувач', (t.recipt_name || '') + (t.recipt_edrpou ? ' (ЄДРПОУ ' + t.recipt_edrpou + ')' : '')),
+          f('Призначення', t.payment_details),
+          f('КПКВК / КЕКВ', [t.kpk, t.kekv].filter(Boolean).join(' / ')),
+          f('Документ', [t.doc_number && '№ ' + t.doc_number, t.doc_date && 'від ' + new Date(t.doc_date).toLocaleDateString('uk-UA')].filter(Boolean).join(' ')),
+          f('Код бюджету', t.budgetCode))),
+        how);
+    }).catch(() => box.replaceChildren(el('p', { class: 'pmw-warn' }, 'Не вдалося зв’язатися з Є-Data. Спробуйте пізніше або відкрийте '), el('a', { href: url, target: '_blank', rel: 'noopener' }, 'відповідь API')));
+    return true;
+  }
   const sum = (a, f) => a.reduce((x, v) => x + (f ? f(v) : v), 0);
   const table = (head, rows) => el('div', { class: 'pmw-table-wrap' }, el('table', { class: 'pmw-table' },
     head ? el('thead', null, el('tr', null, head.map((h) => el('th', null, h)))) : null,
@@ -69,6 +103,10 @@
     const qaCard = el('section', { class: 'pmw-card', id: 'pmw-qa' });
     const pzCard = el('section', { class: 'pmw-card', id: 'pmw-prozorro', hidden: '' });
     let qa = null, pz = null;
+    root.addEventListener('click', (ev) => {
+      const a = ev.target.closest && ev.target.closest('a.pmw-src');
+      if (a && !ev.ctrlKey && !ev.metaKey && showSource(a)) ev.preventDefault();
+    });
     const ui = { agency: 'mincult', tab: 'programs', cs: null, csWhy: '', csAll: false, sgType: '', sgQ: '', sgLim: 20 };
 
     function place() {

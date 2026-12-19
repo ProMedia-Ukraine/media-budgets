@@ -1,0 +1,1209 @@
+{
+"about": "Сліпа перевірочна вибірка 20.12.2026: 120 платежів, які правила вважають медійними, і 80 відкинутих кандидатів. Ключ із рішеннями програми; у таблиці для розмітки його немає.",
+"population": {
+"pos": 911,
+"neg": 15695
+},
+"key": [
+{
+"n": 1,
+"id": 308889386,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 2,
+"id": 315525982,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 3,
+"id": 320301700,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 4,
+"id": 320851433,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 5,
+"id": 300513965,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 6,
+"id": 310810321,
+"predicted": "atlas",
+"stratum": "pos"
+},
+{
+"n": 7,
+"id": 301462504,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 8,
+"id": 317194924,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 9,
+"id": 342900101,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 10,
+"id": 322054157,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 11,
+"id": 307673000,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 12,
+"id": 308077720,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 13,
+"id": 312958003,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 14,
+"id": 310671163,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 15,
+"id": 319016290,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 16,
+"id": 306728474,
+"predicted": "atlas",
+"stratum": "pos"
+},
+{
+"n": 17,
+"id": 326268288,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 18,
+"id": 342771568,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 19,
+"id": 311268565,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 20,
+"id": 324768283,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 21,
+"id": 300932314,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 22,
+"id": 318795869,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 23,
+"id": 314374521,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 24,
+"id": 319305796,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 25,
+"id": 307565226,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 26,
+"id": 318978420,
+"predicted": "atlas",
+"stratum": "pos"
+},
+{
+"n": 27,
+"id": 312183747,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 28,
+"id": 342872765,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 29,
+"id": 301393664,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 30,
+"id": 310266468,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 31,
+"id": 297925383,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 32,
+"id": 316091810,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 33,
+"id": 323538465,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 34,
+"id": 308028047,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 35,
+"id": 311431721,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 36,
+"id": 307760537,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 37,
+"id": 316256803,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 38,
+"id": 319077912,
+"predicted": "content",
+"stratum": "pos"
+},
+{
+"n": 39,
+"id": 320200602,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 40,
+"id": 310774467,
+"predicted": "atlas",
+"stratum": "pos"
+},
+{
+"n": 41,
+"id": 321546587,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 42,
+"id": 326523429,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 43,
+"id": 317347247,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 44,
+"id": 318034220,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 45,
+"id": 317531970,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 46,
+"id": 311629311,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 47,
+"id": 318363899,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 48,
+"id": 312486028,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 49,
+"id": 307841442,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 50,
+"id": 321344684,
+"predicted": "atlas",
+"stratum": "pos"
+},
+{
+"n": 51,
+"id": 308714190,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 52,
+"id": 309851514,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 53,
+"id": 308226777,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 54,
+"id": 319800363,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 55,
+"id": 304835453,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 56,
+"id": 315738398,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 57,
+"id": 343822457,
+"predicted": "content",
+"stratum": "pos"
+},
+{
+"n": 58,
+"id": 319130274,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 59,
+"id": 312163069,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 60,
+"id": 315826314,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 61,
+"id": 326895748,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 62,
+"id": 314959018,
+"predicted": "atlas",
+"stratum": "pos"
+},
+{
+"n": 63,
+"id": 319153540,
+"predicted": "atlas",
+"stratum": "pos"
+},
+{
+"n": 64,
+"id": 316223339,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 65,
+"id": 320609070,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 66,
+"id": 315955486,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 67,
+"id": 306884080,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 68,
+"id": 318651448,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 69,
+"id": 326273571,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 70,
+"id": 317356770,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 71,
+"id": 320750709,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 72,
+"id": 299887896,
+"predicted": "atlas",
+"stratum": "pos"
+},
+{
+"n": 73,
+"id": 309639666,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 74,
+"id": 318881997,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 75,
+"id": 311809058,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 76,
+"id": 314091961,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 77,
+"id": 309393014,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 78,
+"id": 318399267,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 79,
+"id": 311641810,
+"predicted": "content",
+"stratum": "pos"
+},
+{
+"n": 80,
+"id": 314126888,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 81,
+"id": 313740298,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 82,
+"id": 301454186,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 83,
+"id": 321624992,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 84,
+"id": 326825776,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 85,
+"id": 319437626,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 86,
+"id": 322132355,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 87,
+"id": 312777609,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 88,
+"id": 305360711,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 89,
+"id": 342886842,
+"predicted": "atlas",
+"stratum": "pos"
+},
+{
+"n": 90,
+"id": 316477185,
+"predicted": "content",
+"stratum": "pos"
+},
+{
+"n": 91,
+"id": 322268796,
+"predicted": "content",
+"stratum": "pos"
+},
+{
+"n": 92,
+"id": 314669876,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 93,
+"id": 316228386,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 94,
+"id": 325038660,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 95,
+"id": 312390972,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 96,
+"id": 317847350,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 97,
+"id": 308135087,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 98,
+"id": 313227260,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 99,
+"id": 342759714,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 100,
+"id": 344025150,
+"predicted": "content",
+"stratum": "pos"
+},
+{
+"n": 101,
+"id": 323925565,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 102,
+"id": 321270938,
+"predicted": "atlas",
+"stratum": "pos"
+},
+{
+"n": 103,
+"id": 319875694,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 104,
+"id": 305097651,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 105,
+"id": 314374283,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 106,
+"id": 304139323,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 107,
+"id": 313984978,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 108,
+"id": 343822237,
+"predicted": "content",
+"stratum": "pos"
+},
+{
+"n": 109,
+"id": 317103093,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 110,
+"id": 311849887,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 111,
+"id": 311813978,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 112,
+"id": 324884576,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 113,
+"id": 309291093,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 114,
+"id": 303730622,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 115,
+"id": 315107109,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 116,
+"id": 318026238,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 117,
+"id": 300201899,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 118,
+"id": 306884460,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 119,
+"id": 343411503,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 120,
+"id": 303937453,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 121,
+"id": 317736593,
+"predicted": "atlas",
+"stratum": "pos"
+},
+{
+"n": 122,
+"id": 308677919,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 123,
+"id": 299513053,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 124,
+"id": 316326442,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 125,
+"id": 343797290,
+"predicted": "content",
+"stratum": "pos"
+},
+{
+"n": 126,
+"id": 326743794,
+"predicted": "atlas",
+"stratum": "pos"
+},
+{
+"n": 127,
+"id": 321746276,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 128,
+"id": 302671733,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 129,
+"id": 325456566,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 130,
+"id": 303311866,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 131,
+"id": 317052177,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 132,
+"id": 308819057,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 133,
+"id": 310619177,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 134,
+"id": 315816902,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 135,
+"id": 305261832,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 136,
+"id": 315584230,
+"predicted": "content",
+"stratum": "pos"
+},
+{
+"n": 137,
+"id": 321627702,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 138,
+"id": 343614900,
+"predicted": "content",
+"stratum": "pos"
+},
+{
+"n": 139,
+"id": 312075582,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 140,
+"id": 306553792,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 141,
+"id": 319320956,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 142,
+"id": 326863315,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 143,
+"id": 310946966,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 144,
+"id": 313606700,
+"predicted": "content",
+"stratum": "pos"
+},
+{
+"n": 145,
+"id": 319860550,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 146,
+"id": 300717373,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 147,
+"id": 300550225,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 148,
+"id": 323293274,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 149,
+"id": 298871293,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 150,
+"id": 298987759,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 151,
+"id": 314147519,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 152,
+"id": 307251384,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 153,
+"id": 325119026,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 154,
+"id": 303569615,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 155,
+"id": 301946742,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 156,
+"id": 307373711,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 157,
+"id": 297924967,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 158,
+"id": 321296948,
+"predicted": "content",
+"stratum": "pos"
+},
+{
+"n": 159,
+"id": 310051768,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 160,
+"id": 318290530,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 161,
+"id": 309118216,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 162,
+"id": 342967110,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 163,
+"id": 343707062,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 164,
+"id": 320995695,
+"predicted": "content",
+"stratum": "pos"
+},
+{
+"n": 165,
+"id": 326941482,
+"predicted": "atlas",
+"stratum": "pos"
+},
+{
+"n": 166,
+"id": 309110342,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 167,
+"id": 343809270,
+"predicted": "content",
+"stratum": "pos"
+},
+{
+"n": 168,
+"id": 318489397,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 169,
+"id": 326680322,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 170,
+"id": 324663862,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 171,
+"id": 299921906,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 172,
+"id": 307193516,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 173,
+"id": 298861305,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 174,
+"id": 312528297,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 175,
+"id": 323214343,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 176,
+"id": 298904060,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 177,
+"id": 314034411,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 178,
+"id": 314313270,
+"predicted": "content",
+"stratum": "pos"
+},
+{
+"n": 179,
+"id": 317798545,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 180,
+"id": 302779664,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 181,
+"id": 342900983,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 182,
+"id": 319122981,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 183,
+"id": 324462204,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 184,
+"id": 324206697,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 185,
+"id": 320156463,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 186,
+"id": 323945715,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 187,
+"id": 343082655,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 188,
+"id": 312720951,
+"predicted": "atlas",
+"stratum": "pos"
+},
+{
+"n": 189,
+"id": 298154157,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 190,
+"id": 326786632,
+"predicted": "atlas",
+"stratum": "pos"
+},
+{
+"n": 191,
+"id": 344029408,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 192,
+"id": 311710957,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 193,
+"id": 306390448,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 194,
+"id": 343115113,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 195,
+"id": 317832253,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 196,
+"id": 324539405,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 197,
+"id": 326355993,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 198,
+"id": 304691020,
+"predicted": "not_media",
+"stratum": "neg"
+},
+{
+"n": 199,
+"id": 315510094,
+"predicted": "purpose",
+"stratum": "pos"
+},
+{
+"n": 200,
+"id": 317443076,
+"predicted": "not_media",
+"stratum": "neg"
+}
+]
+}

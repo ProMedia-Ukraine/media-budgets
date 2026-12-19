@@ -140,3 +140,6 @@ a.pmw-btn { text-decoration: none; display: inline-block; }
 .pmw-qa-list { padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.5; }
 .pmw-callout { background: var(--pmw-accent-soft); border-radius: 8px; padding: 12px 14px; font-size: 14px; line-height: 1.5; }
 .pmw-h4 { font-size: 16px; margin: 22px 0 6px; color: var(--pmw-fg); }
+.pmw-srcbox { background: var(--pmw-panel, #f5f2ea); border: 1px solid var(--pmw-line); border-radius: 8px; padding: 10px 12px; margin: 4px 0 8px; text-align: left; }
+.pmw-srctable th { text-align: left; font-weight: 600; white-space: nowrap; padding-right: 12px; vertical-align: top; }
+.pmw-srctable td { text-align: left !important; }
