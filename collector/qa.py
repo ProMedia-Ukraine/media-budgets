@@ -241,6 +241,39 @@ def sources(D):
     return s
 
 
+def prozorro_gaps(D, min_amount=50000):
+    """Перехресна перевірка повноти: органи влади з медійними договорами в Prozorro (за кодом ЄДРПОУ замовника),
+    чиїх платежів немає ні в оплаті висвітлення, ні серед платежів за 8410/8420. Не помилка сама по собі
+    (договір може бути не оплачено або оплачено з іншої програми), а підказка, де дані можуть бути неповні.
+    Додано 20.12.2026 після випадку Городоцької громади Хмельницької обл."""
+    pz = ld(f"{D}/prozorro.json") or {}
+    if "buyerId" not in pz.get("fields", []):
+        return None
+    F = {k: i for i, k in enumerate(pz["fields"])}
+    known = set()
+    for c in (ld(f"{D}/coverage.json") or {}).get("payers", []):
+        known.add(str(c.get("key")))
+    for f in ("recipients.json", "recipients-state.json"):
+        for o in (ld(f"{D}/{f}") or {}).get("orgs", []):
+            known.add(str(o.get("edrpou")))
+            for pp in o.get("payers") or []:
+                if pp.get("edrpou"):
+                    known.add(str(pp["edrpou"]))
+    agg = {}
+    for r in pz["contracts"]:
+        b = r[F["buyerId"]]
+        if not r[F["media"]] or not b or r[F["buyerType"]] != "Органи влади й місцевого самоврядування":
+            continue
+        a = agg.setdefault(b, {"buyerId": b, "buyer": r[F["buyer"]], "contracts": 0, "amount": 0.0, "examples": []})
+        a["contracts"] += 1; a["amount"] += r[F["amount"]]
+        if len(a["examples"]) < 2:
+            a["examples"].append(r[F["tenderID"]])
+    withc = [a for a in agg.values() if a["amount"] >= min_amount]
+    gaps = sorted([a for a in withc if a["buyerId"] not in known], key=lambda a: -a["amount"])
+    return {"buyers": len(withc), "withoutPayments": len(gaps), "share": round(len(gaps) / len(withc), 3) if withc else None,
+            "amountWithoutPayments": round(sum(a["amount"] for a in gaps), 2), "top": [{**a, "amount": round(a["amount"], 2)} for a in gaps[:30]]}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default="../widget/data")
@@ -280,6 +313,7 @@ def main():
             bad.append(f"регресійні тести: {len(rg['failed'])} з {rg['cases']} не пройдено")
     out["reviewList"] = review_list(a.data)
     out["sources"] = sources(a.data)
+    out["prozorroGaps"] = prozorro_gaps(a.data)
     out["problems"] = bad
     json.dump(out, open(a.out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print(json.dumps({k: v for k, v in out.items() if k not in ("sources",)}, ensure_ascii=False, indent=1)[:3000])
