@@ -156,3 +156,6 @@ a.pmw-btn { text-decoration: none; display: inline-block; }
 .pmw-ctl-label { font-size: 13px; color: var(--pmw-muted, #666); }
 .pmw-srcseg button { font-weight: 600; }
 .pmw-srcnote[hidden] { display: none; }
+.pmw-linkbtn { font: inherit; background: none; border: 0; padding: 0; color: var(--pmw-accent, #0a58ca); text-decoration: underline; cursor: pointer; }
+.pmw-srchelp { margin: 4px 0 8px; font-size: 14px; }
+.pmw-srchelp summary { cursor: pointer; color: var(--pmw-accent, #0a58ca); }

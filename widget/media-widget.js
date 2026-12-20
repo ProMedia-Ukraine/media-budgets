@@ -88,13 +88,14 @@
 
   function build(root, data, geo, recLocal, st, recSt, cov) {
     const years = data.years.slice().sort();
-    const SRC = ['all', '0830', 'other'];
-    const srcFromUrl = () => { try { const v = new URLSearchParams(location.search).get('src'); return SRC.includes(v) ? v : 'all'; } catch (e) { return 'all'; } };
+    const SRC = ['0830', 'coverage', 'prozorro'];
+    const srcFromUrl = () => { try { const v = new URLSearchParams(location.search).get('src'); return SRC.includes(v) ? v : '0830'; } catch (e) { return '0830'; } };
     const state = { year: years[years.length - 1], region: null, budget: null, org: null, level: 'local', cov: null, covAll: false, src: srcFromUrl(), covQ: '', covKind: '' };
-    const show0830 = () => state.src !== 'other', showOther = () => state.src !== '0830';
+    const show0830 = () => state.src === '0830', showOther = () => state.src !== '0830';
+    const showCov = () => state.src === 'coverage', showPz = () => state.src === 'prozorro';
     function setSrc(v) {
       state.src = v;
-      try { const u = new URL(location.href); if (v === 'all') u.searchParams.delete('src'); else u.searchParams.set('src', v); history.replaceState(null, '', u); } catch (e) { /* поза браузером */ }
+      try { const u = new URL(location.href); if (v === '0830') u.searchParams.delete('src'); else u.searchParams.set('src', v); history.replaceState(null, '', u); } catch (e) { /* поза браузером */ }
       render();
     }
     let rec = recLocal, orgs = rec ? rec.orgs : [], orgByE = new Map(orgs.map((o) => [o.edrpou, o]));
@@ -150,24 +151,27 @@
       el('button', { 'data-level': 'local', onclick: () => setLevel('local') }, 'Місцеві бюджети'),
       st ? el('button', { 'data-level': 'state', onclick: () => setLevel('state') }, 'Державний бюджет') : null);
     const dlBtn = el('button', { class: 'pmw-btn', onclick: downloadCsv }, 'Завантажити CSV');
-    const srcSeg = el('div', { class: 'pmw-seg pmw-srcseg', role: 'group', 'aria-label': 'Класифікація видатків' },
-      el('button', { 'data-src': 'all', onclick: () => setSrc('all') }, 'Усі джерела'),
-      el('button', { 'data-src': '0830', onclick: () => setSrc('0830'), title: 'Лише видатки за функціональним кодом 0830 «Медіа»' }, 'Лише 0830 «Медіа»'),
-      el('button', { 'data-src': 'other', onclick: () => setSrc('other'), title: 'Оплата висвітлення з адміністративних програм і договори Prozorro' }, 'Інші класифікації'));
+    const srcSeg = el('div', { class: 'pmw-seg pmw-srcseg pmw-tabs', role: 'tablist', 'aria-label': 'Що показати' },
+      el('button', { 'data-src': '0830', role: 'tab', onclick: () => setSrc('0830') }, 'Видатки на медіа'),
+      el('button', { 'data-src': 'coverage', role: 'tab', onclick: () => setSrc('coverage') }, 'Оплата медіа з інших статей'),
+      el('button', { 'data-src': 'prozorro', role: 'tab', onclick: () => setSrc('prozorro') }, 'Договори в Prozorro'));
     const srcNote = el('p', { class: 'pmw-note pmw-srcnote' });
     const titleH = el('h2');
     const subP = el('p', { class: 'pmw-muted' });
-    const sub0830 = 'Видатки за функціональною класифікацією 0830 «Медіа», фактичне виконання. Дані порталу «Відкритий бюджет», оновлено ' + new Date(data.generatedAt).toLocaleDateString('uk-UA') + '.' + (data.verification ? ' Підсумки звірено зі зведеним звітом Казначейства про виконання місцевих бюджетів.' : '');
+    const sub0830 = 'Гроші, які бюджети самі обліковують як видатки на медіа (код 0830 «Медіа»), — фактично витрачені, а не заплановані. Дані порталу «Відкритий бюджет», оновлено ' + new Date(data.generatedAt).toLocaleDateString('uk-UA') + '.' + (data.verification ? ' Підсумки звірено зі зведеним звітом Казначейства про виконання місцевих бюджетів.' : '');
     const SRC_TEXT = {
-      all: ['Бюджетні гроші на медіа', 'Три окремі шари даних: видатки за кодом 0830 «Медіа», оплата медіа з інших (адміністративних) програм і договори в Prozorro. Суми різних шарів не додаються: це різні облікові записи, частково про ті самі гроші. Перемикайте класифікацію, щоб бачити кожен шар окремо.'],
-      '0830': ['Видатки за кодом 0830 «Медіа»', 'Показано лише видатки, які бюджети самі обліковують як «Медіа» (функціональна класифікація 0830; у місцевих бюджетах — програми 8410 і 8420), та їхніх отримувачів. Оплата медіа з інших програм і договори Prozorro приховані.'],
-      other: ['Гроші медіа за іншими класифікаціями', 'Показано гроші, які йдуть медіа поза кодом 0830: оплату висвітлення діяльності, публікацій і реклами з адміністративних програм рад, адміністрацій і органів державної влади (дані Є-Data) та договори на медійні послуги в Prozorro (вартість договорів, а не оплати). Ці суми не входять у видатки 0830 і між собою теж не додаються.'],
+      '0830': ['Скільки бюджети витрачають на медіа', null],
+      coverage: ['Як влада платить медіа з інших статей', 'Ради, адміністрації й міністерства часто платять редакціям за «висвітлення діяльності», публікації, ефіри й рекламу не з видатків на медіа, а зі своїх витрат на утримання апарату. Ці гроші в офіційну суму «видатків на медіа» не потрапляють, тому показуємо їх окремо — за казначейськими платежами (Є-Data).'],
+      prozorro: ['Договори на медійні послуги в Prozorro', 'Тут видно ще й тих замовників, яких немає в казначейських даних: комунальні й державні підприємства, університети, лікарні, заклади культури. Суми — вартість укладених договорів, а не фактичні оплати.'],
     };
+    const srcHelp = el('details', { class: 'pmw-srchelp' }, el('summary', null, 'Чому три вкладки і чому їхні суми не можна додавати?'),
+      el('p', null, 'Бюджет обліковує гроші за власною системою кодів. «Видатки на медіа» — це те, що бюджет сам позначив як витрати на медіа (код 0830 «Медіа»). Але влада платить медіа й з інших статей — переважно з витрат на роботу апарату, — і такі платежі видно лише в казначейських даних. Договори в Prozorro — це інша система, закупівлі: частину договорів оплачують із тих самих бюджетних грошей, що вже є на перших двох вкладках, а частину — з власних коштів комунальних і державних підприємств.'),
+      el('p', null, 'Тому кожна вкладка — окремий погляд на гроші, а не частина однієї суми. Скласти їх означало б порахувати ті самі гривні двічі. Детально — у ', el('a', { href: 'methodology/#4.4' }, 'методології'), '.'));
     root.append(
       el('div', null, titleH, subP),
       lead,
-      el('div', { class: 'pmw-controls' }, el('span', { class: 'pmw-ctl-label' }, 'Класифікація:'), srcSeg),
-      srcNote,
+      el('div', { class: 'pmw-controls' }, srcSeg),
+      srcNote, srcHelp,
       el('div', { class: 'pmw-controls' }, levelSeg, yearSeg, chipBox, dlBtn)
     );
 
@@ -267,15 +271,14 @@
       srcSeg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.src === state.src)));
       titleH.textContent = SRC_TEXT[state.src][0];
       subP.textContent = state.src === '0830' ? sub0830 : SRC_TEXT[state.src][1];
-      srcNote.textContent = state.src === '0830' ? SRC_TEXT['0830'][1] : state.src === 'all' ? '' : '';
-      srcNote.hidden = state.src !== '0830';
+      srcNote.hidden = true;
       lead.hidden = !show0830(); monthsCard.hidden = !show0830(); dlBtn.hidden = !show0830();
       yearSeg.querySelectorAll('button').forEach((b) => {
         b.setAttribute('aria-pressed', String(b.dataset.year === state.year));
         const y = b.dataset.year; b.textContent = lastMonth(y) >= 12 ? y : y + ' (січ–' + MONTHS[lastMonth(y) - 1] + ')';
       });
       levelSeg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.level === state.level)));
-      localGrid.hidden = isState() || !show0830(); searchCard.hidden = isState(); stCard.hidden = !isState() || !show0830(); covCard.hidden = isState() || !cov || !showOther();
+      localGrid.hidden = isState() || !show0830(); searchCard.hidden = isState(); stCard.hidden = !isState() || !show0830(); covCard.hidden = isState() || !cov || !showCov();
       recCard.hidden = !rec || !show0830();
       rc(chipBox);
       if (isState() && state.budget) chipBox.append(el('span', { class: 'pmw-chip' }, state.budget,
@@ -732,19 +735,38 @@
       covOrgBox.append(el('div', null, el('button', { class: 'pmw-btn', onclick: () => { state.cov = null; renderCoverage(); renderCovOrg(); } }, 'Закрити')));
     }
 
+    // Підказка у вкладці «Видатки на медіа»: чи є гроші цієї громади на інших вкладках (без сум, щоб не змішувати)
+    function otherHint(code) {
+      const box = el('p', { class: 'pmw-note', hidden: '' });
+      const links = [];
+      const show = () => {
+        if (!links.length) return;
+        rc(box, 'Ця громада платила медіа й іншими шляхами: ', links.flatMap((l, i) => (i ? [' · ', l] : [l])), '. Ці суми не додаються до видатків на медіа.');
+        box.hidden = false;
+      };
+      if (cov && cov.recipients.some((r) => r.budgets.includes(code))) links.push(el('button', { class: 'pmw-linkbtn', onclick: () => setSrc('coverage') }, 'оплата з інших статей'));
+      show();
+      const base = (root.dataset.data || 'data/media.json').replace(/media\.json(\?.*)?$/, '');
+      pzCache = pzCache || Promise.all([fetch(base + 'prozorro.json').then((r) => r.json()), fetch(base + 'edrpou-budget.json').then((r) => r.json())]).catch(() => [null, null]);
+      pzCache.then(([pz, eb]) => {
+        if (!pz || !eb || !pz.fields.includes('buyerId')) return;
+        const F = Object.fromEntries(pz.fields.map((k, i) => [k, i]));
+        if (pz.contracts.some((r) => r[F.media] && r[F.buyerId] && eb[r[F.buyerId]] === code)) { links.push(el('button', { class: 'pmw-linkbtn', onclick: () => setSrc('prozorro') }, 'договори в Prozorro')); show(); }
+      });
+      return box;
+    }
     function renderBudget() {
       rc(budgetBox);
       const b = state.budget && byCode.get(state.budget);
       if (!b) { budgetBox.append(el('p', { class: 'pmw-muted' }, 'Почніть вводити назву громади, наприклад «Луцька» або «Обласний бюджет Львівської». У пошуку є всі ' + (budgets.length + stubs.length).toLocaleString('uk-UA') + ' місцевих бюджетів; видатки на медіа у ' + years[0] + '–' + years[years.length - 1] + ' роках мали ' + budgets.length + ' з них.')); return; }
       budgetBox.append(el('div', null, el('h3', null, shortName(b.name)), el('p', { class: 'pmw-muted' }, (b.region === 'м. Київ' ? 'м. Київ' : b.region + ' область') + ' · ' + b.kind + ' · код бюджету ' + b.code)));
       if (!show0830()) {
-        budgetBox.append(el('p', { class: 'pmw-muted' }, 'Показано лише гроші за іншими класифікаціями. Видатки цього бюджету за кодом 0830 «Медіа» — у режимі «Усі джерела» або «Лише 0830».'));
-        budgetBox.append(covLine(b.code) || el('p', { class: 'pmw-muted' }, cov && cov.incomplete ? 'Платежів органів влади цієї громади за висвітлення діяльності в наших даних поки не знайдено, але ці дані неповні й перезбираються.' : 'Платежів органів влади цієї громади за висвітлення діяльності не знайдено.'), pzLine(b.code));
+        if (showPz()) budgetBox.append(pzLine(b.code));
+        else budgetBox.append(covLine(b.code) || el('p', { class: 'pmw-muted' }, cov && cov.incomplete ? 'Платежів органів влади цієї громади за висвітлення діяльності в наших даних поки не знайдено, але ці дані неповні й перезбираються.' : 'Платежів органів влади цієї громади за висвітлення діяльності не знайдено.'));
         budgetBox.append(el('div', null, el('button', { class: 'pmw-btn', onclick: () => { state.budget = null; input.value = ''; render(); } }, 'Закрити')));
         return;
       }
-      if (b.none && !showOther()) { budgetBox.append(el('p', null, 'У ' + years[0] + '–' + years[years.length - 1] + ' роках цей бюджет не мав видатків за функціональною класифікацією 0830 «Медіа».'), el('div', null, el('button', { class: 'pmw-btn', onclick: () => { state.budget = null; input.value = ''; render(); } }, 'Закрити'))); return; }
-      if (b.none) { budgetBox.append(el('p', null, 'У ' + years[0] + '–' + years[years.length - 1] + ' роках цей бюджет не мав видатків за функціональною класифікацією 0830 «Медіа».'), pzLine(b.code), covLine(b.code) || el('p', { class: 'pmw-muted' }, cov && cov.incomplete ? 'Платежів органів влади цієї громади за висвітлення діяльності з адміністративних видатків у наших даних поки не знайдено, але ці дані неповні й перезбираються.' : 'Платежів органів влади цієї громади за висвітлення діяльності з адміністративних видатків у казначейських даних теж не знайдено.'), el('div', null, el('button', { class: 'pmw-btn', onclick: () => { state.budget = null; input.value = ''; render(); } }, 'Закрити'))); return; }
+      if (b.none) { budgetBox.append(el('p', null, 'У ' + years[0] + '–' + years[years.length - 1] + ' роках цей бюджет не мав видатків на медіа (код 0830 «Медіа»).'), otherHint(b.code), el('div', null, el('button', { class: 'pmw-btn', onclick: () => { state.budget = null; input.value = ''; render(); } }, 'Закрити'))); return; }
       const kpis = el('div', { class: 'pmw-kpis' });
       years.forEach((y, i) => {
         const v = sumMonths(b.years[y]); const L = lastMonth(y);
@@ -780,7 +802,7 @@
         }
       }
       budgetBox.append(src);
-      if (showOther()) { const cl = covLine(b.code); if (cl) budgetBox.append(cl); budgetBox.append(pzLine(b.code)); }
+      budgetBox.append(otherHint(b.code));
       budgetBox.append(el('div', null, el('button', { class: 'pmw-btn', onclick: () => { state.budget = null; input.value = ''; render(); } }, 'Закрити')));
     }
 

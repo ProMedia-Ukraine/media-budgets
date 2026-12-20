@@ -31,7 +31,6 @@ const btn = (t) => [...root.querySelectorAll('button')].find((b) => b.textConten
 // місцеві бюджети
 need('#pmw-recipients', 'місцеві'); need('#pmw-qa', 'місцеві');
 if (has('signals.json')) need('#pmw-signals', 'місцеві');
-if (has('prozorro.json')) need('#pmw-prozorro', 'місцеві');
 if (has('hromady.topo.json')) { btn('Громади').click(); await sl(800); if (root.querySelectorAll('.pmw-map svg path').length < 1000) fail.push('карта громад не намалювалась'); btn('Області').click(); await sl(); }
 // державний бюджет
 btn('Державний бюджет').click(); await sl(600);
@@ -46,18 +45,20 @@ if (has('agencies.json')) {
   if (!a) fail.push('у платежах відомства немає посилання «джерело»');
   else { a.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true })); await sl(800); if (!root.querySelector('#pmw-agencies .pmw-srcbox')) fail.push('картка платежу не відкрилась'); }
 }
-if (has('coverage-state.json')) need('#pmw-state-coverage', 'держбюджет');
+if (has('coverage-state.json')) { btn('Оплата медіа з інших статей').click(); await sl(400); need('#pmw-state-coverage', 'держбюджет'); btn('Видатки на медіа').click(); await sl(300); }
 btn('Місцеві бюджети').click(); await sl(400);
-// Перемикач класифікацій: 0830 окремо від інших шарів
+// Вкладки «Видатки на медіа» / «Оплата медіа з інших статей» / «Договори в Prozorro» — кожен шар окремо
 {
   const vis = (sel) => { const n = root.querySelector(sel); return n && !n.hidden; };
-  btn('Лише 0830 «Медіа»').click(); await sl(300);
-  if (vis('#pmw-coverage') || vis('#pmw-prozorro')) fail.push('режим «Лише 0830»: видно інші класифікації');
-  if (!vis('#pmw-recipients')) fail.push('режим «Лише 0830»: зник розділ отримувачів');
-  btn('Інші класифікації').click(); await sl(300);
-  if (vis('#pmw-recipients') || vis('#pmw-signals')) fail.push('режим «Інші класифікації»: видно дані 0830');
-  if (has('coverage.json') && !vis('#pmw-coverage')) fail.push('режим «Інші класифікації»: немає оплати висвітлення');
-  btn('Усі джерела').click(); await sl(300);
+  if (vis('#pmw-coverage') || vis('#pmw-prozorro')) fail.push('вкладка «Видатки на медіа»: видно інші шари');
+  if (!vis('#pmw-recipients')) fail.push('вкладка «Видатки на медіа»: немає отримувачів');
+  btn('Оплата медіа з інших статей').click(); await sl(300);
+  if (vis('#pmw-recipients') || vis('#pmw-signals') || vis('#pmw-prozorro')) fail.push('вкладка «Оплата з інших статей»: видно інші шари');
+  if (has('coverage.json') && !vis('#pmw-coverage')) fail.push('вкладка «Оплата з інших статей»: порожня');
+  btn('Договори в Prozorro').click(); await sl(300);
+  if (vis('#pmw-coverage') || vis('#pmw-recipients')) fail.push('вкладка Prozorro: видно інші шари');
+  if (has('prozorro.json') && !vis('#pmw-prozorro')) fail.push('вкладка Prozorro: порожня');
+  btn('Видатки на медіа').click(); await sl(300);
 }
 if (errors.length) fail.push(...errors.map((e) => 'помилка JS: ' + e.slice(0, 300)));
 // Порожні значення, що потрапили в текст сторінки («null», «undefined», «NaN»)
