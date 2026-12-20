@@ -1,7 +1,7 @@
 name: Повільний перезбір оплати висвітлення (з перевіркою повноти)
 # Після 19.12.2026: Є-Data часом віддавала неповні відповіді на запити за КПК і днем.
 # Перезбираємо по одному запиту за раз (не частіше 1 запиту на 2 с), кожен день двічі з проміжком ≥ 6 год.
-# Кожен запуск робить до 1500 запитів і зберігає прогрес у кеші; коли все перевірено — публікує дані в репозиторій
+# Кожен запуск робить до 700 запитів і зберігає прогрес у кеші; коли все перевірено — публікує дані в репозиторій
 # (на сайт вони потрапляють лише разом із погодженим розгортанням).
 on:
   schedule:
@@ -27,7 +27,7 @@ jobs:
           path: collector/.cache/coverage-verified
           key: coverage-verified-${{ github.run_id }}
           restore-keys: coverage-verified-
-      - name: Перезбір (до 1500 запитів)
+      - name: Перезбір (до 700 запитів)
         id: run
         working-directory: collector
         env:
@@ -35,7 +35,7 @@ jobs:
         run: |
           set +e
           Y=$(date -u +%Y)
-          python coverage.py --verify --years $((Y-1)) $Y --workers 1 --max-requests 1500 --gap-hours 6 \
+          python coverage.py --verify --years $((Y-1)) $Y --workers 1 --max-requests 700 --gap-hours 6 \
             --cache-dir .cache/coverage-verified --media ../widget/data/media.json --out ../widget/data/coverage.new.json
           code=$?
           python - <<'PY'

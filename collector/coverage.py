@@ -84,7 +84,7 @@ def _wait_turn():
         time.sleep(t - now)
 
 
-def http_json(url, tries=4):
+def http_json(url, tries=4, timeout=None):
     """Запит до API з повторами. Короткий тайм-аут для звичайних запитів і довший для «усіх платежів за день»."""
     import urllib.error
     last = None
@@ -93,7 +93,7 @@ def http_json(url, tries=4):
         _wait_turn()
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "ProMedia-media-budgets/1.0 (+https://budgets.promedia.report/methodology/)"})
-            with urllib.request.urlopen(req, timeout=300 if long else 30) as r:
+            with urllib.request.urlopen(req, timeout=timeout or (300 if long else 30)) as r:
                 return json.loads(r.read())
         except urllib.error.HTTPError as e:
             last = e
@@ -123,7 +123,7 @@ def verify_collect(a, jobs):
         need = not done and len(e["counts"]) < 6 and (not e["at"] or now - e["at"][-1] >= a.gap_hours * 3600)
         if need and (not a.max_requests or made < a.max_requests):
             try:
-                data = http_json(f"{API}?startdate={day}&enddate={day}&kpk={k}")
+                data = http_json(f"{API}?startdate={day}&enddate={day}&kpk={k}", tries=2, timeout=120)
             except Blocked:
                 raise
             except Exception as ex:  # noqa — повторимо в наступному запуску
