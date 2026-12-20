@@ -162,7 +162,7 @@
     const SRC_TEXT = {
       '0830': ['Скільки бюджети витрачають на медіа', null],
       coverage: ['Як влада платить медіа з інших статей', 'Ради, адміністрації й міністерства часто платять редакціям за «висвітлення діяльності», публікації, ефіри й рекламу не з видатків на медіа, а зі своїх витрат на утримання апарату. Ці гроші в офіційну суму «видатків на медіа» не потрапляють, тому показуємо їх окремо — за казначейськими платежами (Є-Data).'],
-      prozorro: ['Договори на медійні послуги в Prozorro', 'Тут видно ще й тих замовників, яких немає в казначейських даних: комунальні й державні підприємства, університети, лікарні, заклади культури. Суми — вартість укладених договорів, а не фактичні оплати.'],
+      prozorro: ['Договори на медійні послуги в Prozorro', 'Тут видно ще й тих замовників, яких немає в казначейських даних: комунальні й державні підприємства, університети, лікарні, заклади культури. Рахуємо лише виконані договори й суми, фактично сплачені за ними (за звітом замовника про виконання); діючі договори показуємо окремо, без суми.'],
     };
     const srcHelp = el('details', { class: 'pmw-srchelp' }, el('summary', null, 'Чому три вкладки і чому їхні суми не можна додавати?'),
       el('p', null, 'Бюджет обліковує гроші за власною системою кодів. «Видатки на медіа» — це те, що бюджет сам позначив як витрати на медіа (код 0830 «Медіа»). Але влада платить медіа й з інших статей — переважно з витрат на роботу апарату, — і такі платежі видно лише в казначейських даних. Договори в Prozorro — це інша система, закупівлі: частину договорів оплачують із тих самих бюджетних грошей, що вже є на перших двох вкладках, а частину — з власних коштів комунальних і державних підприємств.'),
@@ -659,12 +659,19 @@
       pzCache.then(([pz, eb]) => {
         if (!pz || !eb || !pz.fields.includes('buyerId')) return;
         const F = Object.fromEntries(pz.fields.map((k, i) => [k, i]));
-        const rows = pz.contracts.filter((r) => r[F.media] && r[F.buyerId] && eb[r[F.buyerId]] === code);
-        if (!rows.length) return;
-        const by = {}; rows.forEach((r) => { const y = r[F.week].slice(0, 4); by[y] = (by[y] || 0) + r[F.amount]; });
-        rows.sort((a, b) => b[F.amount] - a[F.amount]);
-        box.append(el('p', { class: 'pmw-note' }, 'Договори Prozorro органів влади громади на медійні послуги: ', Object.entries(by).sort().map(([y, v]) => y + ' — ' + fmtMoney(v)).join('; '), ' (вартість договорів, не оплати; окремий шар, не додається до інших сум). Найбільші:'),
-          el('ul', { class: 'pmw-qa-list' }, rows.slice(0, 5).map((r) => el('li', null, el('a', { href: 'https://prozorro.gov.ua/tender/' + r[F.tenderID], target: '_blank', rel: 'noopener' }, fmtMoney(r[F.amount])), ' — ' + (Array.isArray(r[F.suppliers]) ? r[F.suppliers].join(', ') : r[F.suppliers]) + ': ' + String(r[F.title]).slice(0, 140)))));
+        const all = pz.contracts.filter((r) => r[F.media] && r[F.buyerId] && eb[r[F.buyerId]] === code);
+        if (!all.length) return;
+        const hasPaid = F.paid != null && !!pz.paidChecked;
+        const isDone = (r) => r[F.status] === 'terminated' && r[F.paid] > 0;
+        const rows = hasPaid ? all.filter(isDone) : all;
+        const v = (r) => (hasPaid ? r[F.paid] : r[F.amount]);
+        const by = {}; rows.forEach((r) => { const y = r[F.week].slice(0, 4); by[y] = (by[y] || 0) + v(r); });
+        rows.sort((a, b) => v(b) - v(a));
+        const openN = all.length - rows.length;
+        box.append(el('p', { class: 'pmw-note' }, hasPaid ? 'Сплачено за виконаними договорами Prozorro органів влади громади на медійні послуги: ' : 'Договори Prozorro органів влади громади на медійні послуги: ',
+          rows.length ? Object.entries(by).sort().map(([y, x]) => y + ' — ' + fmtMoney(x)).join('; ') : 'виконаних договорів зі звітом про оплату немає',
+          hasPaid ? (openN ? ' Ще ' + openN + ' договорів діють або не мають звіту про виконання — не враховано.' : '') : ' (вартість договорів, не оплати; окремий шар, не додається до інших сум).', rows.length ? ' Найбільші:' : ''),
+          el('ul', { class: 'pmw-qa-list' }, rows.slice(0, 5).map((r) => el('li', null, el('a', { href: 'https://prozorro.gov.ua/tender/' + r[F.tenderID], target: '_blank', rel: 'noopener' }, fmtMoney(v(r))), ' — ' + (Array.isArray(r[F.suppliers]) ? r[F.suppliers].join(', ') : r[F.suppliers]) + ': ' + String(r[F.title]).slice(0, 140)))));
       });
       return box;
     }
@@ -751,7 +758,8 @@
       pzCache.then(([pz, eb]) => {
         if (!pz || !eb || !pz.fields.includes('buyerId')) return;
         const F = Object.fromEntries(pz.fields.map((k, i) => [k, i]));
-        if (pz.contracts.some((r) => r[F.media] && r[F.buyerId] && eb[r[F.buyerId]] === code)) { links.push(el('button', { class: 'pmw-linkbtn', onclick: () => setSrc('prozorro') }, 'договори в Prozorro')); show(); }
+        const okP = !(F.paid != null && pz.paidChecked) ? () => true : (r) => r[F.status] === 'terminated' && r[F.paid] > 0;
+        if (pz.contracts.some((r) => r[F.media] && r[F.buyerId] && eb[r[F.buyerId]] === code && okP(r))) { links.push(el('button', { class: 'pmw-linkbtn', onclick: () => setSrc('prozorro') }, 'договори в Prozorro')); show(); }
       });
       return box;
     }

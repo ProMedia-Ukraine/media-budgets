@@ -338,13 +338,21 @@
       const y = ctx.year || String(new Date().getFullYear());
       const F = pz.fields.reduce((o, k, i) => ((o[k] = i), o), {});
       const hasM = F.media != null;
+      // Рішення від 20.12.2026: у суму йдуть лише виконані договори і фактично сплачені за ними суми (звіт замовника про виконання)
+      const hasPaid = F.paid != null && !!pz.paidChecked;
+      const isDone = (r) => r[F.status] === 'terminated' && r[F.paid] != null && r[F.paid] > 0;
+      const val = (r) => (hasPaid && isDone(r) ? r[F.paid] : r[F.amount]);
+      if (ui.pzView == null) ui.pzView = 'done';
       const allYear = pz.contracts.filter((r) => r[F.week].startsWith(y));
       const other = hasM ? allYear.filter((r) => !r[F.media]) : [];
-      const inYear = hasM ? allYear.filter((r) => (ui.pzOther ? !r[F.media] : r[F.media])) : allYear;
-      const types = {}; inYear.forEach((r) => { types[r[F.buyerType]] = (types[r[F.buyerType]] || 0) + r[F.amount]; });
+      const mediaYear = hasM ? allYear.filter((r) => r[F.media]) : allYear;
+      const done = hasPaid ? mediaYear.filter(isDone) : [];
+      const open = hasPaid ? mediaYear.filter((r) => !isDone(r)) : [];
+      const inYear = ui.pzOther ? other : hasPaid ? (ui.pzView === 'done' ? done : open) : mediaYear;
+      const types = {}; inYear.forEach((r) => { types[r[F.buyerType]] = (types[r[F.buyerType]] || 0) + val(r); });
       const q = (ui.pzQ || '').toLowerCase();
       const list = inYear.filter((r) => (!ui.pzType || r[F.buyerType] === ui.pzType) && (!ui.pzGroup || r[F.group] === ui.pzGroup) &&
-        (!q || (r[F.buyer] + ' ' + r[F.suppliers] + ' ' + r[F.title] + ' ' + r[F.contractID]).toLowerCase().includes(q))).sort((a, b) => b[F.amount] - a[F.amount]);
+        (!q || (r[F.buyer] + ' ' + r[F.suppliers] + ' ' + r[F.title] + ' ' + r[F.contractID]).toLowerCase().includes(q))).sort((a, b) => val(b) - val(a));
       const tsum = sum(Object.values(types));
       const tmax = Math.max(1, ...Object.values(types));
       const tbox = el('div', { class: 'pmw-reclist' }, Object.entries(types).sort((a, b) => b[1] - a[1]).map(([t, v]) => {
@@ -360,18 +368,29 @@
       const tb = el('tbody', null, list.slice(0, lim).map((r) => el('tr', null,
         el('td', null, el('a', { href: 'https://prozorro.gov.ua/tender/' + r[F.tenderID], target: '_blank', rel: 'noopener', title: 'Закупівля в Prozorro' }, r[F.contractID])),
         el('td', null, r[F.buyer], el('div', { class: 'pmw-muted' }, r[F.buyerType] + ' · постачальник: ' + r[F.suppliers]), el('div', { class: 'pmw-muted' }, r[F.title])),
-        el('td', null, fmtMoney(r[F.amount])))));
+        el('td', null, fmtMoney(val(r)), hasPaid && isDone(r) && Math.abs(r[F.paid] - r[F.amount]) >= 1 ? el('div', { class: 'pmw-muted' }, 'вартість договору ' + fmtMoney(r[F.amount])) : null,
+          hasPaid && !isDone(r) && !ui.pzOther ? el('div', { class: 'pmw-muted' }, r[F.status] === 'terminated' ? 'закритий без суми оплати' : r[F.status] === 'active' ? 'діючий, звіту немає' : r[F.status]) : null))));
+      const doneSum = sum(done, (r) => r[F.paid]), openSum = sum(open, (r) => r[F.amount]);
+      const pdate = pz.paidChecked ? new Date(pz.paidChecked).toLocaleDateString('uk-UA') : '';
       rc(pzCard, 
         el('h3', null, 'Закупівлі медійних послуг у Prozorro'),
-        el('p', { class: 'pmw-muted' }, y + ' рік. Договори на рекламу, зв\u2019язки з громадськістю, виробництво відео й фільмів, теле- й радіопослуги та послуги інформагентств (за кодами ДК 021). Тут видно замовників, яких немає в казначейських даних: комунальні й державні підприємства, а також університети, лікарні, заклади культури. Зовнішню рекламу, поліграфію, сувеніри й заходи відсіяно за предметом закупівлі. Договори з кодами реклами й PR враховуємо як медійні лише тоді, коли предмет прямо вказує на медіа (ефір, газета, ЗМІ, публікації, розміщення матеріалів); решту показуємо окремо. Суми — вартість договорів (зазвичай з ПДВ), а не фактичні оплати. ' + (ui.pzOther ? 'Інша або невизначена реклама: ' : 'Медійних договорів: ') + inYear.length.toLocaleString('uk-UA') + ' на ' + fmtM(tsum) + ' млн грн.'),
+        el('p', { class: 'pmw-muted' }, y + ' рік. Договори на рекламу, зв\u2019язки з громадськістю, виробництво відео й фільмів, теле- й радіопослуги та послуги інформагентств (за кодами ДК 021). Тут видно замовників, яких немає в казначейських даних: комунальні й державні підприємства, а також університети, лікарні, заклади культури. Зовнішню рекламу, поліграфію, сувеніри й заходи відсіяно за предметом закупівлі. Договори з кодами реклами й PR враховуємо як медійні лише тоді, коли предмет прямо вказує на медіа (ефір, газета, ЗМІ, публікації, розміщення матеріалів); решту показуємо окремо. ' + (hasPaid
+          ? 'Рахуємо лише виконані договори й суми, які за ними фактично сплачено, — за звітом про виконання, який замовник вносить у Prozorro, коли закриває договір (дані на ' + pdate + '). Договори, які ще діють або які замовник не закрив, показуємо окремо і в суму не додаємо: ціна в договорі — лише намір, суму можуть змінити, договір — розірвати.'
+          : 'Суми — вартість договорів (зазвичай з ПДВ), а не фактичні оплати.')),
+        hasPaid && !ui.pzOther ? el('div', { class: 'pmw-kpis' },
+          el('div', { class: 'pmw-kpi' }, el('span', null, 'Сплачено за виконаними договорами, ' + y), el('b', null, fmtMoney(doneSum)), el('span', null, done.length.toLocaleString('uk-UA') + ' договорів')),
+          el('div', { class: 'pmw-kpi' }, el('span', null, 'Діючі або без звіту про виконання (не враховано)'), el('b', { class: 'pmw-muted' }, fmtMoney(openSum)), el('span', null, open.length.toLocaleString('uk-UA') + ' договорів, вартість за договором'))) : null,
+        hasPaid ? el('div', { class: 'pmw-chips' },
+          el('button', { class: 'pmw-chipbtn', 'aria-pressed': String(!ui.pzOther && ui.pzView === 'done'), onclick: () => { ui.pzOther = false; ui.pzView = 'done'; ui.pzLim = 10; renderProzorro(); } }, 'Виконані договори'),
+          el('button', { class: 'pmw-chipbtn', 'aria-pressed': String(!ui.pzOther && ui.pzView === 'open'), onclick: () => { ui.pzOther = false; ui.pzView = 'open'; ui.pzLim = 10; renderProzorro(); } }, 'Діючі та без звіту')) : null,
         tbox, gseg,
         hasM ? el('div', { class: 'pmw-chips' },
-          el('button', { class: 'pmw-chipbtn', 'aria-pressed': String(!ui.pzOther), onclick: () => { ui.pzOther = false; ui.pzLim = 10; renderProzorro(); } }, 'Медійні за предметом'),
+          hasPaid ? null : el('button', { class: 'pmw-chipbtn', 'aria-pressed': String(!ui.pzOther), onclick: () => { ui.pzOther = false; ui.pzLim = 10; renderProzorro(); } }, 'Медійні за предметом'),
           el('button', { class: 'pmw-chipbtn', 'aria-pressed': String(!!ui.pzOther), onclick: () => { ui.pzOther = true; ui.pzLim = 10; renderProzorro(); } }, 'Інша або невизначена реклама (' + other.length.toLocaleString('uk-UA') + ' дог., ' + fmtM(sum(other, (r) => r[F.amount])) + ' млн)')) : null,
         ui.pzOther ? el('p', { class: 'pmw-note' }, 'Ці договори мають рекламні чи медійні коди ДК 021, але з предмета закупівлі не видно, що гроші йдуть медіа: вакансії на job-сайтах, наліпки, SEO, ведення власних сторінок у соцмережах, загальне «рекламні та маркетингові послуги», помилкові коди. До суми медійних закупівель вони не входять. Частина з них може бути медійною — перевіряйте за посиланням.') : null,
         el('div', { class: 'pmw-controls' }, inp),
         el('div', { class: 'pmw-table-wrap pmw-paywrap' }, el('table', { class: 'pmw-table pmw-paytable' }, el('thead', null, el('tr', null, el('th', null, 'Договір'), el('th', null, 'Замовник, постачальник, предмет'), el('th', null, 'Сума'))), tb)),
-        el('p', { class: 'pmw-note' }, 'Показано ' + Math.min(lim, list.length) + ' з ' + list.length + ' договорів на ' + fmtMoney(sum(list, (r) => r[F.amount])) + '. Номер договору веде на закупівлю в Prozorro. Відбір автоматичний за кодами й предметом закупівлі: перевіряйте кожен договір за посиланням.'),
+        el('p', { class: 'pmw-note' }, 'Показано ' + Math.min(lim, list.length) + ' з ' + list.length + ' договорів на ' + fmtMoney(sum(list, val)) + (hasPaid && !ui.pzOther && ui.pzView === 'done' ? ' (сплачено)' : ' (вартість за договорами)') + '. Номер договору веде на закупівлю в Prozorro. Відбір автоматичний за кодами й предметом закупівлі: перевіряйте кожен договір за посиланням.'),
         el('div', { class: 'pmw-morebar' },
           list.length > lim ? el('button', { class: 'pmw-btn pmw-more', onclick: () => { ui.pzLim = lim + 50; renderProzorro(); } }, 'Показати ще ▾') : null,
           lim > 10 ? el('button', { class: 'pmw-btn pmw-more', onclick: () => { ui.pzLim = 10; renderProzorro(); pzCard.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 'Згорнути ▴') : null));
