@@ -616,6 +616,25 @@
       else orgBox.append(el('div', null, el('button', { class: 'pmw-btn', onclick: () => { state.org = null; renderRecipients(); renderOrg(); } }, 'Закрити')));
     }
 
+    // Договори Prozorro органів влади громади (за кодом ЄДРПОУ замовника → бюджет)
+    let pzCache = null;
+    function pzLine(code) {
+      const box = el('div', { class: 'pmw-pzline' });
+      const base = (root.dataset.data || 'data/media.json').replace(/media\.json(\?.*)?$/, '');
+      pzCache = pzCache || Promise.all([fetch(base + 'prozorro.json').then((r) => r.json()), fetch(base + 'edrpou-budget.json').then((r) => r.json())]).catch(() => [null, null]);
+      pzCache.then(([pz, eb]) => {
+        if (!pz || !eb || !pz.fields.includes('buyerId')) return;
+        const F = Object.fromEntries(pz.fields.map((k, i) => [k, i]));
+        const rows = pz.contracts.filter((r) => r[F.media] && r[F.buyerId] && eb[r[F.buyerId]] === code);
+        if (!rows.length) return;
+        const by = {}; rows.forEach((r) => { const y = r[F.week].slice(0, 4); by[y] = (by[y] || 0) + r[F.amount]; });
+        rows.sort((a, b) => b[F.amount] - a[F.amount]);
+        box.append(el('p', { class: 'pmw-note' }, 'Договори Prozorro органів влади громади на медійні послуги: ', Object.entries(by).sort().map(([y, v]) => y + ' — ' + fmtMoney(v)).join('; '), ' (вартість договорів, не оплати; окремий шар, не додається до інших сум). Найбільші:'),
+          el('ul', { class: 'pmw-qa-list' }, rows.slice(0, 5).map((r) => el('li', null, el('a', { href: 'https://prozorro.gov.ua/tender/' + r[F.tenderID], target: '_blank', rel: 'noopener' }, fmtMoney(r[F.amount])), ' — ' + (Array.isArray(r[F.suppliers]) ? r[F.suppliers].join(', ') : r[F.suppliers]) + ': ' + String(r[F.title]).slice(0, 140)))));
+      });
+      return box;
+    }
+
     // Оплата висвітлення діяльності органами влади громади з адміністративних видатків (інший шар, не додається до 0830)
     function covLine(code) {
       if (!cov) return null;
@@ -680,7 +699,7 @@
       const b = state.budget && byCode.get(state.budget);
       if (!b) { budgetBox.append(el('p', { class: 'pmw-muted' }, 'Почніть вводити назву громади, наприклад «Луцька» або «Обласний бюджет Львівської». У пошуку є всі ' + (budgets.length + stubs.length).toLocaleString('uk-UA') + ' місцевих бюджетів; видатки на медіа у ' + years[0] + '–' + years[years.length - 1] + ' роках мали ' + budgets.length + ' з них.')); return; }
       budgetBox.append(el('div', null, el('h3', null, shortName(b.name)), el('p', { class: 'pmw-muted' }, (b.region === 'м. Київ' ? 'м. Київ' : b.region + ' область') + ' · ' + b.kind + ' · код бюджету ' + b.code)));
-      if (b.none) { budgetBox.append(el('p', null, 'У ' + years[0] + '–' + years[years.length - 1] + ' роках цей бюджет не мав видатків за функціональною класифікацією 0830 «Медіа».'), covLine(b.code) || el('p', { class: 'pmw-muted' }, cov && cov.incomplete ? 'Платежів органів влади цієї громади за висвітлення діяльності з адміністративних видатків у наших даних поки не знайдено, але ці дані неповні й перезбираються.' : 'Платежів органів влади цієї громади за висвітлення діяльності з адміністративних видатків у казначейських даних теж не знайдено.'), el('div', null, el('button', { class: 'pmw-btn', onclick: () => { state.budget = null; input.value = ''; render(); } }, 'Закрити'))); return; }
+      if (b.none) { budgetBox.append(el('p', null, 'У ' + years[0] + '–' + years[years.length - 1] + ' роках цей бюджет не мав видатків за функціональною класифікацією 0830 «Медіа».'), pzLine(b.code), covLine(b.code) || el('p', { class: 'pmw-muted' }, cov && cov.incomplete ? 'Платежів органів влади цієї громади за висвітлення діяльності з адміністративних видатків у наших даних поки не знайдено, але ці дані неповні й перезбираються.' : 'Платежів органів влади цієї громади за висвітлення діяльності з адміністративних видатків у казначейських даних теж не знайдено.'), el('div', null, el('button', { class: 'pmw-btn', onclick: () => { state.budget = null; input.value = ''; render(); } }, 'Закрити'))); return; }
       const kpis = el('div', { class: 'pmw-kpis' });
       years.forEach((y, i) => {
         const v = sumMonths(b.years[y]); const L = lastMonth(y);
@@ -716,7 +735,7 @@
         }
       }
       budgetBox.append(src);
-      { const cl = covLine(b.code); if (cl) budgetBox.append(cl); }
+      { const cl = covLine(b.code); if (cl) budgetBox.append(cl); budgetBox.append(pzLine(b.code)); }
       budgetBox.append(el('div', null, el('button', { class: 'pmw-btn', onclick: () => { state.budget = null; input.value = ''; render(); } }, 'Закрити')));
     }
 
