@@ -1,0 +1,48 @@
+name: Prozorro — фактично сплачено за виконаними договорами (не частіше 2 запитів/с)
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Оновлення даних і розгортання budgets.promedia.report"]
+    types: [completed]
+concurrency:
+  group: prozorro-paid
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  paid:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Кеш звітів про виконання
+        uses: actions/cache/restore@v4
+        with:
+          path: collector/.cache/prozorro/paid.json
+          key: prozorro-paid-${{ github.run_id }}
+          restore-keys: prozorro-paid-
+      - name: Зібрати статуси й суми оплати
+        working-directory: collector
+        timeout-minutes: 320
+        run: python prozorro_paid.py --data ../widget/data --max 12000
+      - name: Зберегти кеш
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: collector/.cache/prozorro/paid.json
+          key: prozorro-paid-${{ github.run_id }}
+      - name: Записати (на свіжий main, щоб не конфліктувати з іншими оновленнями)
+        if: always()
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout -- widget/data/prozorro.json
+          git pull --rebase origin main
+          cd collector && python prozorro_paid.py --data ../widget/data --apply-only && cd ..
+          git add widget/data/prozorro.json
+          if git diff --cached --quiet; then echo "Без змін"; exit 0; fi
+          git commit -m "Prozorro: статуси й сплачені суми за виконаними договорами $(date -u +%Y-%m-%d)"
+          git push origin HEAD:main
