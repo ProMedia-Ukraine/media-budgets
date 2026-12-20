@@ -515,7 +515,7 @@
       const y = state.year;
       orgBox.append(el('div', null, el('h3', null, o.name), el('p', { class: 'pmw-muted' }, (o.masked ? 'ФОП або фізична особа (код приховано Казначейством)' : 'ЄДРПОУ ' + o.edrpou) + (o.budgetName ? ' · ' + shortName(o.budgetName) : '') + (o.region ? ' · ' + o.region : ''))));
       const atl = o.atlas.filter((a, i, arr) => arr.findIndex((b) => b.url === a.url) === i);
-      if (atl.length) orgBox.append(el('p', null, 'В Атласі медіа: ', ...atl.map((a, i) => [i ? ', ' : '', el('a', { href: a.url, target: '_blank', rel: 'noopener' }, a.name || a.id), a.city ? ' (' + a.city + ')' : '']).flat()));
+      if (atl.length) orgBox.append(el('p', null, 'В Атласі медіа: ', ...atl.map((a, i) => [i ? ', ' : '', el('a', { href: a.url, target: '_blank', rel: 'noopener' }, a.name || 'картка медіа'), a.city ? ' (' + a.city + ')' : '']).flat()));
       const k = el('div', { class: 'pmw-kpis' });
       years.forEach((yy) => { if (o.years[yy]) { const n = o.years[yy].monthly.length; const gd = new Date(rec.generatedAt); k.append(el('div', { class: 'pmw-kpi' }, el('span', null, Number(yy) === gd.getUTCFullYear() ? yy + ', по ' + gd.toLocaleDateString('uk-UA') : n >= 12 ? yy + ' рік' : 'січень–' + MONTHS_GEN[n - 1] + ' ' + yy), el('b', null, fmtMoney(o.years[yy].total)))); } });
       orgBox.append(k);

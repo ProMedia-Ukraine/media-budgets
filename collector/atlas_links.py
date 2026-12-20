@@ -7,7 +7,7 @@
   remap(entries)  → список {id, name, city, url} без дублікатів, лише для карток, що існують
   python atlas_links.py --data ../widget/data   переписує посилання в уже зібраних файлах
 """
-import argparse
+import argparse, re
 import json
 import os
 import sys
@@ -33,6 +33,11 @@ def directory():
     return _map
 
 
+# У деяких картках Атласу як назва стоїть опис логотипа з ліцензії Нацради («стилізована літера "Р"…»).
+# Такий текст не показуємо як назву медіа (фактчек GPT-6, 20.12.2026); інтерфейс підпише картку нейтрально.
+LOGO_DESC = re.compile(r"(стилізован|зображенн|зображувальн|логотип|на тлі|шрифт|торговий знак|\bлітер[аи]\b|графічн|комбінован)", re.I)
+
+
 def remap(entries):
     """Старі записи реєстру → картки Атласу; дублікати (одна картка на кілька ліцензій) прибираємо."""
     m, out, seen = directory(), [], set()
@@ -40,7 +45,10 @@ def remap(entries):
         card = m.get(e.get("id") if isinstance(e, dict) else e)
         if card and card["id"] not in seen:
             seen.add(card["id"])
-            out.append(dict(card))
+            c = dict(card)
+            if c.get("name") and LOGO_DESC.search(c["name"]):
+                c["name"] = None
+            out.append(c)
     return out
 
 
