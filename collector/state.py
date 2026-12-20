@@ -75,7 +75,7 @@ def main():
                 monthly.append(round(cur - prev, 2)); prev = cur
             p = programs.setdefault(c, {"code": c, "name": names[c], "years": {}})
             p["name"] = names[c]
-            p["years"][str(y)] = {"fact": round(prev, 2), "plan": round(plan[c].get(L, 0), 2), "monthly": monthly}
+            p["years"][str(y)] = {"fact": round(prev, 2), "plan": round(plan[c].get(L, 0), 2), "monthly": monthly, "name": names[c]}
         # незалежна звірка з рядком 0830 функціональної класифікації
         func = {}
         for r in rows(get(f"{API}/api/public/generalData?budgetItem=EXPENSES&classificationType=FUNCTIONAL&year={y}"),

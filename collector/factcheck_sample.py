@@ -75,7 +75,7 @@ def build(data, seed):
         for p, y in pick(rows, TYPES["state_program"]):
             v = p["years"][y]
             lm = (state.get("lastMonth") or {}).get(y, 12)
-            add("state_program", f"Програма держбюджету КПКВК {p['code']} («{p['name']}») у {y} році: касові видатки {money(v['fact'])}"
+            add("state_program", f"Програма держбюджету КПКВК {p['code']} («{v.get('name') or p['name']}») у {y} році: касові видатки {money(v['fact'])}"
                 + (f" за січень–{lm}-й місяць" if lm < 12 else "") + f"; річний план зі змінами {money(v.get('plan') or 0)}",
                 v["fact"], "openbudget.gov.ua", f"api.openbudget.gov.ua/api/public/generalData, державний бюджет, програмна класифікація, КПКВК {p['code']}, рік {y}: касове виконання станом на кінець {lm}-го місяця (накопичувально) і річний план зі змінами, усі фонди. Назву програми можна звірити з довідником KPK за цей рік.",
                 code=p["code"], year=y, plan=v.get("plan"))
@@ -135,18 +135,20 @@ def build(data, seed):
     cov = load(data, "coverage.json")
     for r in (cov or {}).get("recipients", []):
         for ex in r.get("examples", []):
-            cov_rows.append(("local", r, ex["date"], ex["payer"], ex["amount"], ex["details"], None))
+            cov_rows.append(("local", r, ex["date"], ex["payer"], ex["amount"], ex["details"], ex.get("payerCode"), ex.get("id")))
     covs = load(data, "coverage-state.json")
     for r in (covs or {}).get("recipients", []):
         for ex in r.get("examples", []):
-            cov_rows.append(("state", r, ex[0], ex[1], ex[2], ex[3], ex[6] if len(ex) > 6 else None))
-    for lvl, r, date, payer, amt, det, pe in pick(cov_rows, TYPES["coverage_payment"]):
+            cov_rows.append(("state", r, ex[0], ex[1], ex[2], ex[3], ex[6] if len(ex) > 6 else None, ex[5] if len(ex) > 5 else None))
+    for lvl, r, date, payer, amt, det, pe, pid in pick([c for c in cov_rows if c[6] or str(c[1].get("key", "")).isdigit()], TYPES["coverage_payment"]):
         add("coverage_payment", f"{date} {payer} заплатив «{r['name']}» {money(amt)}; сайт відносить цей платіж до видатків органів влади на висвітлення діяльності або рекламу",
             amt, "api.spending.gov.ua",
             (f"transactions/?recipt_edrpous={r['key']}&startdate={date}&enddate={date}" if str(r.get("key", "")).isdigit() else
              f"transactions/?payers_edrpous={pe}&startdate={date}&enddate={date}")
-            + ". Перевірити суму й платника, а потім оцінити за призначенням платежу, чи це медійні витрати за визначенням із методології (окреме поле media_fit).",
-            date=date, purpose=det, level=lvl)
+            + (f"; id платежу в Є-Data: {pid}" if pid else "") + (f"; ЄДРПОУ платника: {pe}" if pe else "")
+            + ". Перевірити суму й платника, а потім оцінити за призначенням платежу, чи це медійні витрати за визначенням із методології (окреме поле media_fit)."
+            + (" Це платіж органу державної влади з програм керівництва чи інформаційної політики (див. методологію, 4.2)." if lvl == "state" else ""),
+            date=date, purpose=det, level=lvl, payment_id=pid, payer_edrpou=pe)
 
     pz = load(data, "prozorro.json")
     if pz:

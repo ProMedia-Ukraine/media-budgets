@@ -1,0 +1,229 @@
+{
+ "seed": "2026-12-19",
+ "n": 110,
+ "answered": 110,
+ "missing": [],
+ "counts": {
+  "confirmed": 95,
+  "wrong_claim_format": 2,
+  "discrepancy": 10,
+  "unverifiable": 3
+ },
+ "byType": {
+  "org_year_total": {
+   "confirmed": 3,
+   "discrepancy": 3
+  },
+  "budget_total": {
+   "confirmed": 16
+  },
+  "atlas_link": {
+   "confirmed": 8
+  },
+  "org_payment": {
+   "confirmed": 12,
+   "discrepancy": 2
+  },
+  "prozorro_contract": {
+   "confirmed": 12
+  },
+  "budget_program": {
+   "confirmed": 8
+  },
+  "agency_payment": {
+   "confirmed": 14
+  },
+  "signal": {
+   "wrong_claim_format": 2,
+   "unverifiable": 3,
+   "discrepancy": 3
+  },
+  "coverage_payment": {
+   "confirmed": 13,
+   "discrepancy": 1
+  },
+  "state_program": {
+   "confirmed": 9,
+   "discrepancy": 1
+  }
+ },
+ "confirmedShare": 0.8879,
+ "unverifiableShare": 0.0273,
+ "mediaFit": {
+  "yes": 12,
+  "no": 1,
+  "unclear": 1
+ },
+ "mediaFitShare": 0.9230769230769231,
+ "critical": [
+  "coverage_payment-02",
+  "org_year_total-03",
+  "signal-08",
+  "signal-01",
+  "org_payment-01",
+  "org_payment-12",
+  "org_year_total-04",
+  "org_year_total-06"
+ ],
+ "discrepancies": [
+  {
+   "id": "signal-07",
+   "type": "signal",
+   "statement": "Сигнал «concentration»: КП \"ДМСТ\": 52% оплат послуг — одному підряднику. З 49.0 млн грн, які медіа заплатило стороннім підрядникам (без зарплат і податків), 25.7 млн грн отримав(-ла) ТОВ \"Вiпром\".",
+   "site": 25683954.95,
+   "found": null,
+   "severity": null,
+   "evidence": "https://api.spending.gov.ua/api/v2/api/transactions/?payers_edrpous=19149153&startdate=2026-10-01&enddate=2026-12-19",
+   "note": "Немає меж періоду й точного переліку вилучень. За робочий період сума отримувача збіглася, знаменник 49,0 млн грн не відтворився."
+  },
+  {
+   "id": "coverage_payment-02",
+   "type": "coverage_payment",
+   "statement": "2025-10-02 Тисменицька м/р заплатив «ТОВ \"ДОВІДКА ДЛЯ ЛЮДЕЙ\"» 30 000,00 грн; сайт відносить цей платіж до видатків органів влади на висвітлення діяльності або рекламу",
+   "site": 30000.0,
+   "found": 30000.0,
+   "severity": "critical",
+   "evidence": "https://api.spending.gov.ua/api/v2/api/transactions/?recipt_edrpous=39121229&startdate=2025-10-02&enddate=2025-10-02",
+   "note": "Товар за накладною. Prozorro фіксує 100 шт. по 300 грн, CPV 22460000-2. Склад комплекту невідомий. Підстав зарахувати до медіарозміщення не виявлено."
+  },
+  {
+   "id": "signal-03",
+   "type": "signal",
+   "statement": "Сигнал «concentration»: Кіровоградська облрада: 99% медійних коштів — одному отримувачу. Кіровоградська облрада (Кіровоградська) заплатив медійним отримувачам 1.2 млн грн за 2025–2026 роки, з них 1.2 млн грн — ТОВ Прайм-Тайм.",
+   "site": 1172368.37,
+   "found": null,
+   "severity": null,
+   "evidence": "https://api.spending.gov.ua/api/v2/api/transactions/?payers_edrpous=22223982&startdate=2025-01-01&enddate=2025-03-31",
+   "note": "Суму отримувача підтверджено. Частку 99% за однозначними платежами не відтворено. Невідомі остаточний склад знаменника і поріг. Включення оплати сайту у формулу не доведено."
+  },
+  {
+   "id": "signal-04",
+   "type": "signal",
+   "statement": "Сигнал «concentration»: Обласна рада: 100% медійних коштів — одному отримувачу. Обласна рада (Івано-Франківська) заплатив медійним отримувачам 1.0 млн грн за 2025–2026 роки, з них 1.0 млн грн — Приватне підприємство \"Редакція газети \"Галичина\".",
+   "site": 1000000.0,
+   "found": null,
+   "severity": null,
+   "evidence": "https://api.spending.gov.ua/api/v2/api/transactions/?payers_edrpous=00022510&startdate=2025-01-01&enddate=2025-03-31",
+   "note": "Частку й суму підтверджено. Порога для перевірки самого правила у тексті немає."
+  },
+  {
+   "id": "org_year_total-03",
+   "type": "org_year_total",
+   "statement": "Виконком міської ради м.Гребінка (ЄДРПОУ 04057406) у 2025 році провів платежів через Казначейство на 594 957,50 грн",
+   "site": 594957.5,
+   "found": 68609428.97,
+   "severity": "critical",
+   "evidence": "https://api.spending.gov.ua/api/v2/api/transactions/?payers_edrpous=04057406&startdate=2025-10-01&enddate=2025-12-31",
+   "note": "У твердженні й how ідеться про всі платежі. Наведена сума відповідає лише медійній програмі. Звузити формулювання та запит, зберегти медійну суму."
+  },
+  {
+   "id": "signal-05",
+   "type": "signal",
+   "statement": "Сигнал «concentration»: Ладижинська міська рада: 67% медійних коштів — одному отримувачу. Ладижинська міська рада (Вінницька) заплатив медійним отримувачам 2.0 млн грн за 2025–2026 роки, з них 1.3 млн грн — ФОП Міщенкова Ірина Степанівна.",
+   "site": 1323292.0,
+   "found": 1323292,
+   "severity": "major",
+   "evidence": "https://api.spending.gov.ua/api/v2/api/transactions/?payers_edrpous=04325621&startdate=2025-01-01&enddate=2025-03-31",
+   "note": "Чисельник правильний. У дослідженому наборі 67% відтворюються з товарами, зокрема стендом і плакатами. За перевіреними призначеннями частка 74,37–75,19%. Правило й фактичний склад відбору сайту невідомі."
+  },
+  {
+   "id": "signal-02",
+   "type": "signal",
+   "statement": "Сигнал «yoy»: Висвітлення діяльності Верховної Ради України суб’єктом у сфері парламентського мовлення та фінансова підтримка видання газети \"Голос України\": -55% за рік 2025 проти 2024. Видатки на медіа за рік 2025: 78.2 млн грн, за той самий період 2024: 173.9 млн грн.",
+   "site": 95649925.26,
+   "found": null,
+   "severity": null,
+   "evidence": "https://api.openbudget.gov.ua/api/public/generalData?budgetItem=EXPENSES&classificationType=PROGRAM&year=2025",
+   "note": "Числа підтверджено. Порога правила у наданому тексті немає, тому спрацювання повністю не перевірене."
+  },
+  {
+   "id": "signal-08",
+   "type": "signal",
+   "statement": "Сигнал «concentration»: КП \"ТРК \"Акцент\": 58% оплат послуг — одному підряднику. З 1.7 млн грн, які медіа заплатило стороннім підрядникам (без зарплат і податків), 1.0 млн грн отримав(-ла) ФОП Терешенок Лiдiя Iванiвна.",
+   "site": 968808.99,
+   "found": 200853,
+   "severity": "critical",
+   "evidence": "https://api.spending.gov.ua/api/v2/api/transactions/?payers_edrpous=13996018&startdate=2025-04-01&enddate=2025-06-30",
+   "note": "Сума, приписана Терешенок, дорівнює переказам на чотири різні імена. Не ототожнювати осіб за маскою прихованого коду."
+  },
+  {
+   "id": "signal-01",
+   "type": "signal",
+   "statement": "Сигнал «concentration»: Упр.інформ.діяльн.та комун.з гром.МОДА: 74% оплат послуг — одному підряднику. З 6.7 млн грн, які медіа заплатило стороннім підрядникам (без зарплат і податків), 4.9 млн грн отримав(-ла) Фізична особа - підприємець Миронов Володимир Володимирович.",
+   "site": 4903370.3,
+   "found": 2450400,
+   "severity": "critical",
+   "evidence": "https://api.spending.gov.ua/api/v2/api/transactions/?payers_edrpous=38694489&startdate=2025-01-01&enddate=2025-03-31",
+   "note": "Сума, приписана Миронову, дорівнює сумі виплат на чотири різні імена. Маска прихованого коду не ідентифікує отримувача. Платник — управління ОДА."
+  },
+  {
+   "id": "signal-06",
+   "type": "signal",
+   "statement": "Сигнал «concentration»: КП КМР \"МІС\": 99% оплат послуг — одному підряднику. З 8.7 млн грн, які медіа заплатило стороннім підрядникам (без зарплат і податків), 8.6 млн грн отримав(-ла) ТОВ \"С-КОЛЕГIЯ\".",
+   "site": 8616940.0,
+   "found": null,
+   "severity": null,
+   "evidence": "https://api.spending.gov.ua/api/v2/api/transactions/?payers_edrpous=30169697&startdate=2026-10-01&enddate=2026-12-19",
+   "note": "Сума відтворюється на 16 грудня, наступного дня вона інша. Без початку і кінця періоду єдине значення не визначено."
+  },
+  {
+   "id": "org_payment-01",
+   "type": "org_payment",
+   "statement": "2026-03-18 «ФОП Сохiн О.А.» заплатив організації ФОП Сохiн О.А. (ЄДРПОУ name:ФОП Сохiн О.А.) 5 000,00 грн",
+   "site": 5000.0,
+   "found": 5000.0,
+   "severity": "critical",
+   "evidence": "https://api.spending.gov.ua/api/v2/api/transactions/?payers_edrpous=38207692&startdate=2026-03-18&enddate=2026-03-18",
+   "note": "ФОП помилково вказано з обох боків платежу. Платив департамент Закарпатської ОДА. name: не є кодом ЄДРПОУ."
+  },
+  {
+   "id": "org_payment-12",
+   "type": "org_payment",
+   "statement": "2025-07-31 «ПП \"Ред.газети \"Тркдова слава\"» заплатив організації ПП \"Ред.газети \"Трудова слава\" (ЄДРПОУ 02471407) 2 500,00 грн",
+   "site": 2500.0,
+   "found": 2500.0,
+   "severity": "critical",
+   "evidence": "https://api.spending.gov.ua/api/v2/api/transactions/?recipt_edrpous=02471407&startdate=2025-07-31&enddate=2025-07-31",
+   "note": "Редакції приписано платіж самій собі. Вона отримувач, платник — обласний департамент. У Є-Data в назві одержувача є описка «Тркдова»."
+  },
+  {
+   "id": "org_year_total-04",
+   "type": "org_year_total",
+   "statement": "Виконком Маньківської селищної ради (ЄДРПОУ 04411007) у 2025 році провів платежів через Казначейство на 14 713,10 грн",
+   "site": 14713.1,
+   "found": 46217239.52,
+   "severity": "critical",
+   "evidence": "https://api.spending.gov.ua/api/v2/api/transactions/?payers_edrpous=04411007&startdate=2025-10-01&enddate=2025-12-31",
+   "note": "У твердженні й how ідеться про всі платежі. Наведена сума відповідає лише медійній програмі. Звузити формулювання та запит, зберегти медійну суму."
+  },
+  {
+   "id": "state_program-07",
+   "type": "state_program",
+   "statement": "Програма держбюджету КПКВК 0111090 («Висвітлення діяльності Верховної Ради України суб’єктом у сфері парламентського мовлення та фінансова підтримка видання ») у 2024 році: касові видатки 173 858 698,85 грн, план 183 299 500,00 грн",
+   "site": 173858698.85,
+   "found": 173858698.85,
+   "severity": "minor",
+   "evidence": "https://api.openbudget.gov.ua/api/public/generalData?budgetItem=EXPENSES&classificationType=PROGRAM&year=2024",
+   "note": "Суми й код правильні. У звіті 2024 року назва містить «через засоби телебачення і радіомовлення». У вибірці використано назву 2025 року про суб’єкта парламентського мовлення."
+  },
+  {
+   "id": "org_year_total-06",
+   "type": "org_year_total",
+   "statement": "Мигіївська с/р (ЄДРПОУ 04376937) у 2025 році провів платежів через Казначейство на 97 000,00 грн",
+   "site": 97000.0,
+   "found": 37067249.58,
+   "severity": "critical",
+   "evidence": "https://api.spending.gov.ua/api/v2/api/transactions/?payers_edrpous=04376937&startdate=2025-10-01&enddate=2025-12-31",
+   "note": "У твердженні й how ідеться про всі платежі. Наведена сума відповідає лише медійній програмі. Звузити формулювання та запит, зберегти медійну суму."
+  }
+ ],
+ "problems": [],
+ "checks": {
+  "частка confirmed ≥ 97%": false,
+  "немає критичних розбіжностей": false,
+  "неперевірених ≤ 15%": true,
+  "медійних серед відібраних ≥ 90%": true,
+  "файл вердиктів без помилок формату": true
+ },
+ "passed": false
+}

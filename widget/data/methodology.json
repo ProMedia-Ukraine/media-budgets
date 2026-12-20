@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-20T08:25:24+00:00",
+ "generatedAt": "2026-12-20T08:31:46+00:00",
  "data": {
   "localBudgetsChecked": 1646,
   "localBudgetsWithSpending": 190,
@@ -24,7 +24,7 @@
   },
   "prozorroContracts": 10131,
   "prozorroExcluded": 1476,
-  "prozorroNonMedia": 2852,
+  "prozorroNonMedia": 2858,
   "signals": 63
  },
  "validate": {

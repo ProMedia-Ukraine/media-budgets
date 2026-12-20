@@ -226,7 +226,7 @@ def main():
         buyer = (c.get("buyer") or {}).get("name") or ((c.get("buyer") or {}).get("identifier") or {}).get("legalName") or ""
         sup = "; ".join(s.get("name") or (s.get("identifier") or {}).get("legalName") or "" for s in c.get("suppliers") or [])
         out_rows.append([c["_week"], c["contractID"], tid, buyer, buyer_type(buyer), sup, round(float((c.get("value") or {}).get("amount") or 0), 2),
-                         group_of.get(c["_cpv"], ""), c["_cpv"], c.get("status") or "", ttl[:240],
+                         group_of.get(c["_cpv"], ""), c["_cpv"], c.get("status") or "", ttl[:1000],
                          1 if is_media(group_of.get(c["_cpv"], ""), ttl) else 0])
     out_rows.sort(key=lambda r: (r[0], r[1]), reverse=True)
     by_type = defaultdict(lambda: defaultdict(float))

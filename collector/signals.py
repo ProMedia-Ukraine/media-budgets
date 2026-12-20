@@ -97,7 +97,7 @@ def main():
                 if p > 0 and ch is not None and abs(ch) >= YOY_CHANGE:
                     per = f"за {L} міс." if L < 12 else "за рік"
                     add("yoy", f"{name}: {'+' if ch > 0 else ''}{ch:.0f}% {per} {y} проти {y - 1}",
-                        f"Видатки на медіа {per} {y}: {c/1e6:.1f} млн грн, за той самий період {y - 1}: {p/1e6:.1f} млн грн.",
+                        f"Видатки на медіа {per} {y}: {c/1e6:.2f} млн грн, за той самий період {y - 1}: {p/1e6:.2f} млн грн (за звітами бюджетів). Поріг сигналу: зміна щонайменше на {YOY_CHANGE}% і бюджет від {a.min_budget/1e6:.0f} млн грн.",
                         abs(c - p), year=y, change=round(ch, 1), **ref)
                 elif p > 0 and c == 0:
                     add("yoy", f"{name}: видатки припинилися у {y}", f"У {y - 1} за цей період — {p/1e6:.1f} млн грн, у {y} — нуль.", p, year=y, change=-100, **ref)
@@ -107,13 +107,13 @@ def main():
                     continue
                 f, pl = cur.get("fact", 0), cur.get("plan", 0)
                 if pl >= a.min_budget and f < PLAN_LOW * pl:
-                    add("plan", f"{name}: виконано {f/pl*100:.0f}% плану {y}", f"Заплановано {pl/1e6:.1f} млн грн, витрачено {f/1e6:.1f} млн грн.", pl - f, year=y, **ref)
+                    add("plan", f"{name}: виконано {f/pl*100:.0f}% плану {y}", f"Річний план зі змінами {pl/1e6:.2f} млн грн, касово витрачено {f/1e6:.2f} млн грн. Поріг сигналу: менше {PLAN_LOW:.0%} плану, план від {a.min_budget/1e6:.0f} млн грн.", pl - f, year=y, **ref)
                 if f >= a.min_budget and pl > 0 and f > PLAN_HIGH * pl:
-                    add("plan", f"{name}: витрачено більше за план {y}", f"Заплановано {pl/1e6:.1f} млн грн, витрачено {f/1e6:.1f} млн грн.", f - pl, year=y, **ref)
+                    add("plan", f"{name}: витрачено більше за план {y}", f"Річний план зі змінами {pl/1e6:.2f} млн грн, касово витрачено {f/1e6:.2f} млн грн. Поріг сигналу: понад {PLAN_HIGH:.0%} плану.", f - pl, year=y, **ref)
                 dec = (cur["monthly"] + [0] * 12)[11]
                 if f >= a.min_budget and dec >= DECEMBER_SHARE * f and dec >= DECEMBER_MIN:
                     add("december", f"{name}: {dec/f*100:.0f}% річних видатків {y} — у грудні",
-                        f"У грудні {y} витрачено {dec/1e6:.1f} млн грн з {f/1e6:.1f} млн грн за рік. Грудневі сплески бувають, коли гроші «доосвоюють» наприкінці року.",
+                        f"У грудні {y} витрачено {dec/1e6:.2f} млн грн з {f/1e6:.2f} млн грн за рік (за звітами бюджетів). Поріг сигналу: грудень — щонайменше {DECEMBER_SHARE:.0%} річних видатків і від {DECEMBER_MIN/1e6:.0f} млн грн. Сам сплеск не доводить порушень: причиною можуть бути й графік оплат за договорами.",
                         dec, year=y, **ref)
 
     if media:
@@ -160,7 +160,7 @@ def main():
             if ys[y] >= a.min_pay and str(int(y) - 1) in ("2025",) and not ys.get(str(int(y) - 1)) and (key, y) not in seen_new:
                 seen_new.add((key, y))
                 add("new", f"{name}: новий отримувач на {ys[y]/1e6:.1f} млн грн у {y}",
-                    f"У {int(y) - 1} році цей отримувач не отримував коштів за медійними статтями, у {y} — {ys[y]/1e6:.1f} млн грн.",
+                    f"У {int(y) - 1} році цей отримувач не отримував коштів за медійними статтями, у {y} — {ys[y]/1e6:.2f} млн грн. Поріг сигналу: від {a.min_pay/1e6:.0f} млн грн за рік.",
                     ys[y], year=int(y), region=region, recipient=key, level="local")
 
     # --- платежі: дроблення й виплати фізособам
@@ -183,7 +183,7 @@ def main():
                 if len(win) >= SPLIT_COUNT and len(contracts) >= SPLIT_CONTRACTS:
                     s = sum(q[2] for q in win)
                     add("split", f"{o['name']} → {cp}: {len(win)} платежі по 150–200 тис. грн за 90 днів",
-                        f"Платежі {', '.join(q[0] for q in win)} на {s/1e6:.2f} млн грн разом. Кожен трохи нижче порогу {TENDER//1000} тис. грн, з якого послуги треба закуповувати через відкриті торги. Варто перевірити, чи не поділено одну закупівлю.",
+                        f"Платежі {', '.join(q[0] for q in win)} на {s/1e6:.2f} млн грн разом. Кожен трохи нижче порогу {TENDER//1000} тис. грн, з якого послуги треба закуповувати через відкриті торги. Варто перевірити, чи не поділено одну закупівлю. Поріг сигналу: щонайменше {SPLIT_COUNT} платежі по {SPLIT_LOW//1000}–{TENDER//1000} тис. грн за {SPLIT_DAYS} днів за {SPLIT_CONTRACTS}+ різними договорами.",
                         s, org=o.get("edrpou"), level="local", contracts=len(contracts))
                     break
         # фізособи
@@ -202,11 +202,11 @@ def main():
                 continue
             if PERSON_PAY.search(det or ""):
                 add("person", f"{o['name']} → {cp}: {amt/1e3:.0f} тис. грн ({PERSON_PAY.search(det).group(0).lower()}…)",
-                    f"Платіж {p[0]} фізособі з призначенням: «{det[:160]}». Сума нетипово велика для такого виду виплати.",
+                    f"Платіж {p[0]} фізособі з призначенням: «{det[:160]}». Поріг сигналу: від {PERSON_SPECIAL/1e3:.0f} тис. грн одним платежем для допомоги, компенсацій, премій чи гонорарів.",
                     amt, org=o.get("edrpou"), level=o_level, date=p[0])
             elif amt >= PERSON_ANY:
                 add("person", f"{o['name']} → {cp}: {amt/1e3:.0f} тис. грн одним платежем фізособі",
-                    f"Платіж {p[0]}: «{(det or '')[:160]}».", amt, org=o.get("edrpou"), level=o_level, date=p[0])
+                    f"Платіж {p[0]}: «{(det or '')[:160]}». Поріг сигналу: від {PERSON_ANY/1e3:.0f} тис. грн одним платежем фізособі.", amt, org=o.get("edrpou"), level=o_level, date=p[0])
 
     # --- державний рівень: висвітлення/реклама ЦОВів (якщо зібрано)
     if covs:
