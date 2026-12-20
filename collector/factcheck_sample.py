@@ -105,7 +105,7 @@ def build(data, seed):
     orgs = {o["edrpou"]: o for o in (rec or {}).get("orgs", [])}
     pay_rows = []
     for e, o in orgs.items():
-        if not o.get("detail"):
+        if not o.get("detail") or o.get("masked"):
             continue
         f = os.path.join(data, "orgs", o["detail"] + ".json")
         if os.path.exists(f):
@@ -122,13 +122,13 @@ def build(data, seed):
         add("org_payment", st, amt, "api.spending.gov.ua", q + "; знайти платіж із цим контрагентом і сумою.",
             edrpou=o["edrpou"], date=date)
 
-    tot_rows = [(o, y, v["total"]) for o in orgs.values() if o.get("role") == "media"
+    tot_rows = [(o, y, v["total"]) for o in orgs.values() if o.get("role") == "media" and not o.get("masked")
                 for y, v in o["years"].items() if v.get("total") and v["total"] < 3e7]
     for o, y, t in pick(tot_rows, TYPES["org_year_total"]):
         lm = (media or {}).get("lastMonth", {}).get(y, 12) if media else 12
-        add("org_year_total", f"{o['name']} (ЄДРПОУ {o['edrpou']}) у {y} році провів платежів через Казначейство на {money(t)}",
+        add("org_year_total", f"{o['name']} (ЄДРПОУ {o['edrpou']}) у {y} році провів платежів через Казначейство за програмами 8410 і 8420 (медіа) на {money(t)}",
             t, "api.spending.gov.ua",
-            f"Сума всіх платежів, де payers_edrpous={o['edrpou']}, за {y} рік (запитувати помісячно, щоб не впертися в ліміт відповіді).",
+            f"Сума платежів, де payers_edrpous={o['edrpou']} і КПК закінчується на 8410 або 8420, за {y} рік (запитувати помісячно). Для медіа-організацій, які отримують кошти від органів влади, надходження показано окремо й сюди не входять.",
             edrpou=o["edrpou"], year=y)
 
     cov_rows = []

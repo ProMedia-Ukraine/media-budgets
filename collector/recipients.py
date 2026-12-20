@@ -182,7 +182,9 @@ def main():
                 cat = "content"
             if cat not in ("salary", "taxes") and rec != payer and not BANK_RE.search(rname):
                 cp_name = clean_name(rname)
-                rec_key = rec
+                # Код фізособи Казначейство приховує («xxxxxxxxxx»): групуємо таких отримувачів за іменем,
+                # інакше різні люди зливаються в одного (фактчек GPT-6, 20.12.2026: сигнали signal-01, signal-08).
+                rec_key = rec if (rec or "").strip().strip("0").isdigit() else "name:" + cp_name
                 cp = o["counterparties"][rec_key]; cp["name"] = cp_name; cp["amount"] += amt; cp["n"] += 1
         yd = o["years"][y]
         yd["total"] += amt; yd["cats"][cat] += amt; yd["monthly"][m] += amt
@@ -233,6 +235,7 @@ def main():
             "budgets": [b for b, _ in budgets[:5]],
             "years": years,
             "counterparties": [{"name": c["name"], "amount": round(c["amount"], 2), "n": c["n"]} for c in cps if c["amount"] > 0],
+            "counterpartiesTotal": round(sum(c["amount"] for c in o["counterparties"].values() if c["amount"] > 0), 2),
             "payers": [{"name": p["name"], "amount": round(p["amount"], 2)} for p in payers],
             "atlas": [] if e.startswith("name:") else [{"id": a["id"], "name": a["name"], "city": a.get("city"), "url": a.get("url") or ATLAS_MEDIA_URL.format(id=a["id"])} for a in atlas.get(e, [])][:5],
         })

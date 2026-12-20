@@ -124,6 +124,8 @@ def main():
     # --- отримувачі: концентрація й нові великі
     payer_map = defaultdict(lambda: defaultdict(float))  # (payer, region) -> recipient -> amount (за 2 роки)
     rec_years = []
+    asof = ((recips or {}).get("generatedAt") or "")[:10]
+    per = f"за 1.01.2025–{'.'.join(reversed(asof.split('-')))}" if asof else "за 2025–2026 роки"
     if recips:
         for o in recips["orgs"]:
             if o["role"] == "service":
@@ -132,10 +134,10 @@ def main():
                 rec_years.append((o["name"], o.get("edrpou"), o.get("region"), {y: v["total"] for y, v in o["years"].items()}))
             elif o["role"] in ("media", "payer"):
                 cps = o.get("counterparties") or []
-                tot = sum(c["amount"] for c in cps)
+                tot = o.get("counterpartiesTotal") or sum(c["amount"] for c in cps)
                 if cps and tot >= a.min_pay and cps[0]["amount"] >= CONCENTRATION * tot:
                     add("concentration", f"{o['name']}: {cps[0]['amount']/tot*100:.0f}% оплат послуг — одному підряднику",
-                        f"З {tot/1e6:.1f} млн грн, які медіа заплатило стороннім підрядникам (без зарплат і податків), {cps[0]['amount']/1e6:.1f} млн грн отримав(-ла) {cps[0]['name']}.",
+                        f"{per.capitalize()} медіа заплатило стороннім підрядникам {tot/1e6:.2f} млн грн (за програмами 8410/8420, без зарплат, податків і банків), з них {cps[0]['amount']/1e6:.2f} млн грн — {cps[0]['name']} ({cps[0].get('n', '?')} плат.). Поріг сигналу: понад {CONCENTRATION:.0%} і від {a.min_pay/1e6:.0f} млн грн.",
                         cps[0]["amount"], org=o.get("detail") or o.get("edrpou"), region=o.get("region"), level="local")
     if cov:
         for r in cov["recipients"]:
@@ -147,7 +149,7 @@ def main():
         (rn, rk), top = max(rs.items(), key=lambda kv: kv[1])
         if tot >= a.min_pay and top >= CONCENTRATION * tot and len(rs) >= 1:
             add("concentration", f"{payer}: {top/tot*100:.0f}% медійних коштів — одному отримувачу",
-                f"{payer} ({region}) заплатив медійним отримувачам {tot/1e6:.1f} млн грн за 2025–2026 роки, з них {top/1e6:.1f} млн грн — {rn}.",
+                f"{payer} ({region}) {per} заплатив медійним отримувачам {tot/1e6:.2f} млн грн, з них {top/1e6:.2f} млн грн — {rn}. Поріг сигналу: понад {CONCENTRATION:.0%} і від {a.min_pay/1e6:.0f} млн грн.",
                 top, region=region, level="local", recipient=rk)
     seen_new = set()
     for name, key, region, ys in rec_years:
