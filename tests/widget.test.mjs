@@ -49,6 +49,13 @@ if (has('agencies.json')) {
 if (has('coverage-state.json')) need('#pmw-state-coverage', 'держбюджет');
 btn('Місцеві бюджети').click(); await sl(400);
 if (errors.length) fail.push(...errors.map((e) => 'помилка JS: ' + e.slice(0, 300)));
+// Порожні значення, що потрапили в текст сторінки («null», «undefined», «NaN»)
+{
+  const walker = w.document.createTreeWalker(w.document.getElementById('pm-media-budgets'), 4);
+  let node; const junk = [];
+  while ((node = walker.nextNode())) { const t = node.nodeValue.trim(); if (/^(null|undefined|NaN|\[object Object\])$/.test(t) || /\bundefined\b|\bNaN\b/.test(t)) junk.push(t.slice(0, 40)); }
+  if (junk.length) fail.push('на сторінці видно службові значення: ' + junk.slice(0, 5).join(' | '));
+}
 if (fail.length) { console.error('НЕ ПРОЙДЕНО:\n- ' + fail.join('\n- ')); process.exit(1); }
 console.log('Інтерфейс: усі розділи на місці, помилок JavaScript немає.');
 process.exit(0);

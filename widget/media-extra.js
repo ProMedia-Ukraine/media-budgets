@@ -15,6 +15,9 @@
     kids.flat().forEach((c) => c != null && n.append(c.nodeType ? c : document.createTextNode(String(c))));
     return n;
   };
+  // replaceChildren/append перетворюють null на текст «null» — відкидаємо порожні елементи
+  const rc = (node, ...kids) => node.replaceChildren(...kids.flat().filter((k) => k != null && k !== false));
+
   const fmtM = (v) => (v / 1e6).toLocaleString('uk-UA', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const fmtMoney = (v) => {
     if (Math.abs(v) >= 1e6) return fmtM(v) + ' млн грн';
@@ -43,9 +46,9 @@
     fetch(url).then((r) => r.json()).then((rows) => {
       const t = Array.isArray(rows) ? (rows.find((x) => String(x.id) === String(id)) || (id ? null : rows[0])) : null;
       const how = el('p', { class: 'pmw-note' }, 'Як знайти цей платіж на порталі: ', el('a', { href: 'https://spending.gov.ua/new/transactions', target: '_blank', rel: 'noopener' }, 'spending.gov.ua → Пошук за трансакціями'), ' → «Фільтри» → дата оплати ' + new Date(day).toLocaleDateString('uk-UA') + ', код ЄДРПОУ ' + who + ' ' + code + '. ', el('a', { href: url, target: '_blank', rel: 'noopener' }, 'Відповідь API'), ' (JSON).');
-      if (!t) { box.replaceChildren(el('p', { class: 'pmw-warn' }, 'Казначейство зараз не повернуло цього запису (номер ' + (id || '—') + '). Можливо, портал тимчасово недоступний; спробуйте пізніше або знайдіть платіж вручну.'), how); return; }
+      if (!t) { rc(box, el('p', { class: 'pmw-warn' }, 'Казначейство зараз не повернуло цього запису (номер ' + (id || '—') + '). Можливо, портал тимчасово недоступний; спробуйте пізніше або знайдіть платіж вручну.'), how); return; }
       const f = (k, v) => (v || v === 0 ? el('tr', null, el('th', null, k), el('td', null, String(v))) : null);
-      box.replaceChildren(
+      rc(box, 
         el('p', null, el('b', null, 'Запис Казначейства № ' + t.id), el('span', { class: 'pmw-muted' }, ' · отримано щойно з Є-Data (api.spending.gov.ua)')),
         el('table', { class: 'pmw-table pmw-srctable' }, el('tbody', null,
           f('Дата оплати', t.trans_date && new Date(t.trans_date).toLocaleDateString('uk-UA')),
@@ -57,7 +60,7 @@
           f('Документ', [t.doc_number && '№ ' + t.doc_number, t.doc_date && 'від ' + new Date(t.doc_date).toLocaleDateString('uk-UA')].filter(Boolean).join(' ')),
           f('Код бюджету', t.budgetCode))),
         how);
-    }).catch(() => box.replaceChildren(el('p', { class: 'pmw-warn' }, 'Не вдалося зв’язатися з Є-Data. Спробуйте пізніше або відкрийте '), el('a', { href: url, target: '_blank', rel: 'noopener' }, 'відповідь API')));
+    }).catch(() => rc(box, el('p', { class: 'pmw-warn' }, 'Не вдалося зв’язатися з Є-Data. Спробуйте пізніше або відкрийте '), el('a', { href: url, target: '_blank', rel: 'noopener' }, 'відповідь API')));
     return true;
   }
   const sum = (a, f) => a.reduce((x, v) => x + (f ? f(v) : v), 0);
@@ -88,7 +91,7 @@
       const draw = () => {
         const qq = q.toLowerCase();
         const rows = d.payments.filter((p) => (!yr || p[0].startsWith(yr)) && (!qq || p.join(' ').toLowerCase().includes(qq)));
-        tb.replaceChildren(...rows.slice(0, lim).map((p) => el('tr', null, cols(p))));
+        rc(tb, ...rows.slice(0, lim).map((p) => el('tr', null, cols(p))));
         info.textContent = 'Показано ' + Math.min(lim, rows.length) + ' з ' + rows.length + ' платежів на ' + fmtMoney(sum(rows, (p) => p[2])) +
           (d.paymentsTotal > d.payments.length ? ' (у файлі останні ' + d.payments.length + ' з ' + d.paymentsTotal + ')' : '') + '. Дані Є-Data без змін.';
         more.hidden = rows.length <= lim;
@@ -96,11 +99,11 @@
       inp.addEventListener('input', () => { q = inp.value.trim(); lim = 40; draw(); });
       ysel.addEventListener('change', () => { yr = ysel.value; lim = 40; draw(); });
       more.addEventListener('click', () => { lim += 100; draw(); });
-      box.replaceChildren(el('div', { class: 'pmw-controls' }, inp, ysel),
+      rc(box, el('div', { class: 'pmw-controls' }, inp, ysel),
         el('div', { class: 'pmw-table-wrap pmw-paywrap' }, el('table', { class: 'pmw-table pmw-paytable' },
           el('thead', null, el('tr', null, el('th', null, 'Дата'), el('th', null, 'Кому й за що'), el('th', null, 'Сума'))), tb)), info, more);
       draw();
-    }).catch(() => box.replaceChildren(el('p', { class: 'pmw-muted' }, 'Не вдалося завантажити платежі.')));
+    }).catch(() => rc(box, el('p', { class: 'pmw-muted' }, 'Не вдалося завантажити платежі.')));
     return box;
   }
 
@@ -164,7 +167,7 @@
         if (qa.problems && qa.problems.length) live.push(el('li', { class: 'pmw-warn' }, el('b', null, 'Виявлені проблеми: '), qa.problems.join('; ') + '. Нові дані з такими проблемами на сайт не викладаються, доки їх не розгляне людина.'));
       }
       const corr = (qa && qa.corrections) || [];
-      qaCard.replaceChildren(
+      rc(qaCard, 
         el('h3', null, 'Методологія: звідки дані і як ми їх перевіряємо'),
         el('p', null, el('a', { class: 'pmw-btn', href: (base.replace(/data\/$/, '') || '') + 'methodology/' }, 'Повна методологія з усіма правилами й порогами →')),
         el('p', { class: 'pmw-callout' }, el('b', null, 'Для чого цей інструмент. '), 'Це робоча база для журналістів, дослідників і громадського контролю — відправна точка для перевірки, а не готові висновки. Частина даних — офіційна звітність як вона є. Інша частина — результат автоматичного відбору з виміряною, але не стовідсотковою точністю. Тому перш ніж писати про конкретний платіж, отримувача чи сигнал, відкрийте першоджерело за посиланням, перевірте документи й попросіть коментар у сторін.'),
@@ -275,7 +278,7 @@
       }
       const chk = (ag.check || []).filter((c) => c.agency === A.id && c.year === y);
       const cf = sum(chk, (c) => c.fact), ce = sum(chk, (c) => Math.min(c.edata, c.fact * 1.5));
-      agCard.replaceChildren(
+      rc(agCard, 
         el('h3', null, 'Відомства: бюджет у чотирьох розрізах'),
         el('p', { class: 'pmw-muted' }, 'Ключові державні органи у сфері медіа. ' + A.note + (cf ? ' Звірка: казначейські платежі Є-Data покривають ' + Math.round(ce / cf * 100) + '% касових видатків цих програм за ' + per + '.' : '')),
         seg, kpis, tabSeg, body);
@@ -314,7 +317,7 @@
           el('button', { class: 'pmw-btn', onclick: () => { ui.cs = null; renderStateCoverage(); } }, 'Закрити'));
       }
       const gd = new Date(cs.generatedAt);
-      csCard.replaceChildren(
+      rc(csCard, 
         el('h3', null, 'Органи державної влади платять медіа'),
         cs.incomplete && cs.incomplete.missingDays ? el('p', { class: 'pmw-callout' }, el('b', null, 'Тестові неповні дані. '), 'Бракує ' + cs.incomplete.missingDays + ' днів (' + cs.incomplete.missingFrom.join('') + ' — ' + cs.incomplete.missingTo.join('') + '): їх дозбере щомісячне оновлення. Суми нижче занижені.') : null,
         el('p', { class: 'pmw-muted' }, (Number(y) === gd.getUTCFullYear() ? y + ' рік, по ' + gd.toLocaleDateString('uk-UA') : y + ' рік') +
@@ -356,7 +359,7 @@
         el('td', null, el('a', { href: 'https://prozorro.gov.ua/tender/' + r[F.tenderID], target: '_blank', rel: 'noopener', title: 'Закупівля в Prozorro' }, r[F.contractID])),
         el('td', null, r[F.buyer], el('div', { class: 'pmw-muted' }, r[F.buyerType] + ' · постачальник: ' + r[F.suppliers]), el('div', { class: 'pmw-muted' }, r[F.title])),
         el('td', null, fmtMoney(r[F.amount])))));
-      pzCard.replaceChildren(
+      rc(pzCard, 
         el('h3', null, 'Закупівлі медійних послуг у Prozorro'),
         el('p', { class: 'pmw-muted' }, y + ' рік. Договори на рекламу, зв\u2019язки з громадськістю, виробництво відео й фільмів, теле- й радіопослуги та послуги інформагентств (за кодами ДК 021). Тут видно замовників, яких немає в казначейських даних: комунальні й державні підприємства, а також університети, лікарні, заклади культури. Зовнішню рекламу, поліграфію, сувеніри й заходи відсіяно за предметом закупівлі. Договори з кодами реклами й PR враховуємо як медійні лише тоді, коли предмет прямо вказує на медіа (ефір, газета, ЗМІ, публікації, розміщення матеріалів); решту показуємо окремо. Суми — вартість договорів (зазвичай з ПДВ), а не фактичні оплати. ' + (ui.pzOther ? 'Інша або невизначена реклама: ' : 'Медійних договорів: ') + inYear.length.toLocaleString('uk-UA') + ' на ' + fmtM(tsum) + ' млн грн.'),
         tbox, gseg,
@@ -391,7 +394,7 @@
         el('b', null, s.title),
         el('p', null, s.text),
         el('small', { class: 'pmw-muted' }, [s.region, s.year, s.amount ? 'сума сигналу: ' + fmtMoney(s.amount) : null].filter(Boolean).join(' · ')))));
-      sgCard.replaceChildren(
+      rc(sgCard, 
         el('h3', null, 'Сигнали для перевірки'),
         el('p', { class: 'pmw-muted' }, 'Автоматично знайдені відхилення від звичного: різкі зміни видатків, грудневі сплески, концентрація коштів на одному отримувачі, нові великі отримувачі, серії платежів трохи нижче порогу відкритих торгів, великі виплати фізособам. Перераховуються щомісяця разом з даними. ' + (sg.note || '') + (ctx.region && ctx.level !== 'state' ? ' Показано сигнали для: ' + ctx.region + '.' : '')),
         el('div', { class: 'pmw-controls' }, inp), chips, ul,
