@@ -119,6 +119,8 @@ def verify_collect(a, jobs):
         if isinstance(e, list):  # старий формат без лічильника — не довіряємо
             e = None
         e = e or {"counts": [], "at": [], "rows": []}
+        if date.fromisoformat(day).weekday() < 5 and 0 in e["counts"]:  # порожні відповіді за будні з ранніх запусків не рахуємо
+            e["counts"] = [c for c in e["counts"] if c]
         done = len(e["counts"]) >= 2 and e["counts"][-1] == e["counts"][-2]
         need = not done and len(e["counts"]) < 6 and (not e["at"] or now - e["at"][-1] >= a.gap_hours * 3600)
         if need and (not a.max_requests or made < a.max_requests):
