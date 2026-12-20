@@ -130,6 +130,11 @@ def verify_collect(a, jobs):
                 print(f"{k} {day}: {ex}", file=sys.stderr)
                 data = None
             made += 1
+            # Під навантаженням Є-Data мовчки віддає порожній список замість помилки (перевірено 20.12.2026:
+            # 0110150 за будній день — «[]» за 62 с). Порожня відповідь за будній день не рахується.
+            if isinstance(data, list) and not data and date.fromisoformat(day).weekday() < 5:
+                print(f"{k} {day}: порожня відповідь за будній день — повторимо пізніше", file=sys.stderr)
+                data = None
             if isinstance(data, list):
                 if data and not {"payment_details", "recipt_name", "kekv", "amount"} <= set(data[0]):
                     raise SystemExit("ЗУПИНКА: Є-Data змінила формат відповіді")
