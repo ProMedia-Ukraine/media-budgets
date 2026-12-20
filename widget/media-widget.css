@@ -153,3 +153,6 @@ a.pmw-btn { text-decoration: none; display: inline-block; }
 .pmw-det { border-left: 3px solid var(--pmw-accent-soft); padding-left: 10px; }
 .pmw-more { margin-top: 8px; }
 .pmw-morebar { display: flex; gap: 8px; flex-wrap: wrap; }
+.pmw-ctl-label { font-size: 13px; color: var(--pmw-muted, #666); }
+.pmw-srcseg button { font-weight: 600; }
+.pmw-srcnote[hidden] { display: none; }

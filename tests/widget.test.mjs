@@ -48,6 +48,17 @@ if (has('agencies.json')) {
 }
 if (has('coverage-state.json')) need('#pmw-state-coverage', 'держбюджет');
 btn('Місцеві бюджети').click(); await sl(400);
+// Перемикач класифікацій: 0830 окремо від інших шарів
+{
+  const vis = (sel) => { const n = root.querySelector(sel); return n && !n.hidden; };
+  btn('Лише 0830 «Медіа»').click(); await sl(300);
+  if (vis('#pmw-coverage') || vis('#pmw-prozorro')) fail.push('режим «Лише 0830»: видно інші класифікації');
+  if (!vis('#pmw-recipients')) fail.push('режим «Лише 0830»: зник розділ отримувачів');
+  btn('Інші класифікації').click(); await sl(300);
+  if (vis('#pmw-recipients') || vis('#pmw-signals')) fail.push('режим «Інші класифікації»: видно дані 0830');
+  if (has('coverage.json') && !vis('#pmw-coverage')) fail.push('режим «Інші класифікації»: немає оплати висвітлення');
+  btn('Усі джерела').click(); await sl(300);
+}
 if (errors.length) fail.push(...errors.map((e) => 'помилка JS: ' + e.slice(0, 300)));
 // Порожні значення, що потрапили в текст сторінки («null», «undefined», «NaN»)
 {

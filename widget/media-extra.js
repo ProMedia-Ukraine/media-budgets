@@ -109,7 +109,7 @@
 
   function mount(root) {
     const base = (root.dataset.data || 'data/media.json').replace(/media\.json(\?.*)?$/, '');
-    const ctx = { level: 'local', year: null, region: null };
+    const ctx = { level: 'local', year: null, region: null, src: 'all' };
     let ag = null, cs = null, sg = null;
     const agCard = el('section', { class: 'pmw-card', id: 'pmw-agencies', hidden: '' });
     const csCard = el('section', { class: 'pmw-card', id: 'pmw-state-coverage', hidden: '' });
@@ -140,11 +140,13 @@
 
     function renderAll() {
       const st = ctx.level === 'state';
-      agCard.hidden = !(st && ag); csCard.hidden = !(st && cs); sgCard.hidden = !sg;
+      const s0830 = ctx.src !== 'other', sOther = ctx.src !== '0830';
+      // Відомства — змішаний розріз (програми 0830 і всі інші платежі), тож видно в усіх режимах
+      agCard.hidden = !(st && ag); csCard.hidden = !(st && cs && sOther); sgCard.hidden = !(sg && s0830);
       if (st && ag) renderAgencies();
-      if (st && cs) renderStateCoverage();
-      pzCard.hidden = !pz; if (pz) renderProzorro();
-      if (sg) renderSignals();
+      if (st && cs && sOther) renderStateCoverage();
+      pzCard.hidden = !(pz && sOther); if (pz && sOther) renderProzorro();
+      if (sg && s0830) renderSignals();
       renderQA();
     }
 
