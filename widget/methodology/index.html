@@ -45,7 +45,8 @@ a{color:var(--ink)}
 .toc ol ol{font-size:.92em;margin:2px 0 6px;list-style:lower-alpha}
 h3[id]{scroll-margin-top:16px}
 .callout{background:#ffe2b8;border-radius:10px;padding:14px 18px;margin:16px 0}
-.auto{border-bottom:1px dotted var(--ink2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.auto{border-bottom:1px dotted var(--ink2);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.auto[data-f="int"],.auto[data-f="money"],.auto[data-f="pct"],.auto[data-f="pct0"],.auto[data-f="pctint"],.auto[data-f="datetime"]{white-space:nowrap}
 .note{font-size:14px;color:#6b6b93}
 table{border-collapse:collapse;width:100%;font-size:14px;margin:10px 0}
 th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
