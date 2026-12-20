@@ -85,6 +85,16 @@ def clean_name(n: str) -> str:
     return re.sub(r"\s+", " ", (n or "").replace("``", '"').replace("`", "'")).strip()
 
 
+FOP_RE = re.compile(r"^(фізична\s+особа\s*[-–—]?\s*підприємець|фiзична\s+особа\s*[-–—]?\s*пiдприємець|фо\s*[-–]\s*п|фоп|ф\.о\.п\.?|фізособа[-\s]*підприємець)\s*", re.I)
+
+
+def person_key(n: str) -> str:
+    """Ключ для отримувача з прихованим кодом: однакове написання ПІБ незалежно від «ФОП»/«Фізична особа-підприємець»,
+    регістру й латинських «i» (фактчек GPT-6, 20.12.2026: одна людина розпадалася на два записи)."""
+    s = FOP_RE.sub("ФОП ", clean_name(n))
+    return re.sub(r"\s+", " ", s.replace("i", "і").replace("I", "І")).strip().lower()
+
+
 def load_atlas():
     try:
         req = urllib.request.Request(ATLAS_REGISTRY, headers={"User-Agent": "ProMedia-media-budgets/1.0"})
@@ -144,7 +154,7 @@ def main():
     orgs = {}
     def org(edrpou, name):
         if not edrpou.strip("0").isdigit():  # Казначейство маскує код ФОП/фізосіб — групуємо за назвою
-            edrpou = "name:" + clean_name(name)
+            edrpou = "name:" + person_key(name)
         o = orgs.get(edrpou)
         if not o:
             o = orgs[edrpou] = {"edrpou": edrpou, "names": defaultdict(int), "role": defaultdict(int),
@@ -184,7 +194,7 @@ def main():
                 cp_name = clean_name(rname)
                 # Код фізособи Казначейство приховує («xxxxxxxxxx»): групуємо таких отримувачів за іменем,
                 # інакше різні люди зливаються в одного (фактчек GPT-6, 20.12.2026: сигнали signal-01, signal-08).
-                rec_key = rec if (rec or "").strip().strip("0").isdigit() else "name:" + cp_name
+                rec_key = rec if (rec or "").strip().strip("0").isdigit() else "name:" + person_key(rname)
                 cp = o["counterparties"][rec_key]; cp["name"] = cp_name; cp["amount"] += amt; cp["n"] += 1
         yd = o["years"][y]
         yd["total"] += amt; yd["cats"][cat] += amt; yd["monthly"][m] += amt

@@ -17,6 +17,7 @@ TYPES = {  # тип: скільки тверджень
     "coverage_payment": 14, "prozorro_contract": 12, "signal": 8, "atlas_link": 8,
 }
 TOL = {  # допуски, див. ТЗ
+    "attribution": "точно (до копійки); сума належить саме цій людині, а не кільком із прихованим кодом",
     "budget_total": "0,5% або 1000 грн", "budget_program": "0,5% або 1000 грн",
     "state_program": "0,5% або 1000 грн", "org_year_total": "1%",
     "agency_payment": "точно (до копійки)", "org_payment": "точно (до копійки)",
@@ -25,6 +26,7 @@ TOL = {  # допуски, див. ТЗ
     "atlas_link": "сторінка відкривається й описує це медіа",
 }
 OB_PROG = {"8410": "Фінансова підтримка медіа (засобів масової інформації)", "8420": "Інші заходи у сфері медіа (засобів масової інформації)"}
+OB_PROG_OLD = {"8410": "Фінансова підтримка засобів масової інформації", "8420": "Інші заходи у сфері засобів масової інформації"}  # редакція до 2025 року
 
 
 def load(data, name):
@@ -64,7 +66,7 @@ def build(data, seed):
         prog_rows = [(b, y, p, a) for b, y in rows for p, a in b["years"][y].get("programs", {}).items() if a]
         for b, y, p, a in pick(prog_rows, TYPES["budget_program"]):
             lm = b["years"][y].get("lastMonth", 12)
-            add("budget_program", f"{b['name']} у {y} році касово витратив за програмою {p} («{OB_PROG.get(p, p)}») {money(a)}"
+            add("budget_program", f"{b['name']} у {y} році касово витратив за програмою {p} («{(OB_PROG_OLD if int(y) <= 2024 else OB_PROG).get(p, p)}») {money(a)}"
                 + (f" (дані за січень–{lm}-й місяць)" if lm < 12 else ""),
                 a, "openbudget.gov.ua", f"Бюджет {b['code']}: localBudgetData, ТПКВКМБ {p}, касове виконання {y} станом на кінець {lm}-го місяця (накопичувально), усі фонди разом, підсумок програми.",
                 budget=b["code"], year=y)
@@ -94,7 +96,7 @@ def build(data, seed):
     for agency, p in pick(ag_rows, TYPES["agency_payment"]):
         date, rec, amt, kekv, kpk, payer = p[:6]
         pe = p[8] if len(p) > 8 else None
-        add("agency_payment", f"{date} {payer} заплатив отримувачу «{rec}» {money(amt)} (КПКВК {kpk}, КЕКВ {kekv})",
+        add("agency_payment", f"{date} {payer} заплатив отримувачу «{rec}» {money(amt)} (КПКВК {kpk}, КЕКВ {kekv}); це один із платежів відомства, які сайт показує повністю в розділі відомств, не лише медійних програм",
             amt, "api.spending.gov.ua",
             (f"transactions/?payers_edrpous={pe}&startdate={date}&enddate={date}" if pe else
              f"Платежі КПКВК {kpk} за {date}: transactions/?kpk={kpk}&startdate={date}&enddate={date}")
@@ -135,13 +137,14 @@ def build(data, seed):
     cov = load(data, "coverage.json")
     for r in (cov or {}).get("recipients", []):
         for ex in r.get("examples", []):
-            cov_rows.append(("local", r, ex["date"], ex["payer"], ex["amount"], ex["details"], ex.get("payerCode"), ex.get("id")))
+            cov_rows.append(("local", r, ex["date"], ex["payer"], ex["amount"], ex["details"], ex.get("payerCode"), ex.get("id"), None))
     covs = load(data, "coverage-state.json")
     for r in (covs or {}).get("recipients", []):
         for ex in r.get("examples", []):
-            cov_rows.append(("state", r, ex[0], ex[1], ex[2], ex[3], ex[6] if len(ex) > 6 else None, ex[5] if len(ex) > 5 else None))
-    for lvl, r, date, payer, amt, det, pe, pid in pick([c for c in cov_rows if c[6] or str(c[1].get("key", "")).isdigit()], TYPES["coverage_payment"]):
-        add("coverage_payment", f"{date} {payer} заплатив «{r['name']}» {money(amt)}; сайт відносить цей платіж до видатків органів влади на висвітлення діяльності або рекламу",
+            cov_rows.append(("state", r, ex[0], ex[1], ex[2], ex[3], ex[6] if len(ex) > 6 else None, ex[5] if len(ex) > 5 else None, ex[4] if len(ex) > 4 else None))
+    for lvl, r, date, payer, amt, det, pe, pid, why in pick([c for c in cov_rows if c[6] or str(c[1].get("key", "")).isdigit()], TYPES["coverage_payment"]):
+        kind = "замовлення контенту (фільми, програми, відео)" if lvl == "state" and why == "content" else "висвітлення діяльності або рекламу"
+        add("coverage_payment", f"{date} {payer} заплатив «{r['name']}» {money(amt)}; сайт відносить цей платіж до видатків органів влади на {kind}",
             amt, "api.spending.gov.ua",
             (f"transactions/?recipt_edrpous={r['key']}&startdate={date}&enddate={date}" if str(r.get("key", "")).isdigit() else
              f"transactions/?payers_edrpous={pe}&startdate={date}&enddate={date}")
@@ -155,7 +158,7 @@ def build(data, seed):
         fields = pz["fields"]
         rows = [dict(zip(fields, c)) for c in pz["contracts"]]
         for c in pick(rows, TYPES["prozorro_contract"]):
-            add("prozorro_contract", f"Договір {c['contractID']} (закупівля {c['tenderID']}): замовник «{c['buyer']}», постачальник «{', '.join(c['suppliers']) if isinstance(c['suppliers'], list) else c['suppliers']}», сума {money(c['amount'])}, CPV {c['cpv']}, статус «{c['status']}», предмет «{(c.get('title') or '')[:150]}»",
+            add("prozorro_contract", f"Договір {c['contractID']} (закупівля {c['tenderID']}): замовник «{c['buyer']}», постачальник «{', '.join(c['suppliers']) if isinstance(c['suppliers'], list) else c['suppliers']}», сума {money(c['amount'])}, CPV {c['cpv']}, статус «{c['status']}», предмет «{(c.get('title') or '')[:400]}»",
                 c["amount"], "prozorro.gov.ua", f"prozorro.gov.ua/api/tenders/{c['tenderID']}/summary → внутрішній id → public-api.prozorro.gov.ua/api/2.5/tenders/<id>/contracts → договір {c['contractID']}. Статус брати з самого договору (у тілі закупівлі він може бути застарілим). Сума — value.amount договору (з ПДВ, якщо valueAddedTaxIncluded=true). Предмет — назва закупівлі (title).",
                 contractID=c["contractID"], tenderID=c["tenderID"])
 
@@ -174,6 +177,23 @@ def build(data, seed):
             f"Картка {a['url']} рендериться JavaScript; її дані — у atlas.promedia.report/data/brand-buckets/<перший символ після «atlas-»>.json (запис з цим id, поле entities[].code — ЄДРПОУ власника). Перевірити, що запис існує і ЄДРПОУ збігається.",
             edrpou=o["edrpou"])
 
+    # Постійні контрольні твердження (не випадкові): виправлення злиття різних людей за прихованим кодом
+    # (фактчек GPT-6, 19–20.12.2026). Перевіряються в кожній вибірці на тому самому зрізі.
+    if rec:
+        for payer_code, needle, payer_label in (("13996018", "терешенок", "КП «ТРК «Акцент»"), ("38694489", "миронов", "Управління інформаційної діяльності та комунікацій з громадськістю Миколаївської ОДА")):
+            for o in rec.get("orgs", []):
+                if needle in o["name"].lower() and o.get("role") == "service":
+                    tot = sum(v["total"] for v in o["years"].values())
+                    add("attribution", f"{payer_label} (ЄДРПОУ {payer_code}) за 2025–2026 роки заплатив отримувачу «{o['name']}» (код прихований) {money(tot)}", tot,
+                        "api.spending.gov.ua", f"Усі платежі payers_edrpous={payer_code} за 2025–2026 (поквартально); відібрати рядки, де ПІБ отримувача — ця людина (варіанти «ФОП» / «Фізична особа-підприємець»), і скласти суми. Рядки інших людей з тією ж маскою коду не враховувати.",
+                        payer_edrpou=payer_code)
+            for o in rec.get("orgs", []):
+                if o.get("edrpou") == payer_code:
+                    for c in o.get("counterparties") or []:
+                        if needle in c["name"].lower():
+                            add("attribution", f"{payer_label} (ЄДРПОУ {payer_code}) за 2025–2026 роки заплатив «{c['name']}» {money(c['amount'])} ({c['n']} платежів)", c["amount"],
+                                "api.spending.gov.ua", f"Усі платежі payers_edrpous={payer_code} за 2025–2026 (поквартально); скласти платежі саме цій людині. Рядки інших людей з тією ж маскою коду не враховувати.",
+                                payer_edrpou=payer_code)
     rnd.shuffle(out)
     return out
 

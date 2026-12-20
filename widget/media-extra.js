@@ -121,7 +121,7 @@
       const a = ev.target.closest && ev.target.closest('a.pmw-src');
       if (a && !ev.ctrlKey && !ev.metaKey && showSource(a)) ev.preventDefault();
     });
-    const ui = { agency: 'mincult', tab: 'programs', cs: null, csWhy: '', csAll: false, sgType: '', sgQ: '', sgLim: 6 };
+    const ui = { agency: 'mincult', tab: 'programs', cs: null, csWhy: 'coverage', csAll: false, sgType: '', sgQ: '', sgLim: 6 };
 
     function place() {
       if (agCard.isConnected) return;
