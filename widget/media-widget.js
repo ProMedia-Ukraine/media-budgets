@@ -297,7 +297,7 @@
       const lg = el('div', { class: 'pmw-legend' });
       const s1 = el('i', { class: 'pmw-sw' }); s1.style.background = 'var(--pmw-accent)';
       const s2 = el('i', { class: 'pmw-sw' }); s2.style.background = 'var(--pmw-line)';
-      lg.append(el('span', null, s1, 'виконано за ' + periodLabel(y)), el('span', null, s2, 'план на рік'), el('span', null, '% — частка від усіх видатків держбюджету на медіа; зміна — до ' + (L >= 12 ? prevY + ' року' : 'того самого періоду ' + prevY + ' року')));
+      lg.append(el('span', null, s1, 'виконано за ' + periodLabel(y)), el('span', null, s2, 'річний план зі змінами' + (lastMonth(y) < 12 ? ' (на весь рік, тож виконання за неповний рік природно менше)' : '')), el('span', null, '% — частка від усіх видатків держбюджету на медіа; зміна — до ' + (L >= 12 ? prevY + ' року' : 'того самого періоду ' + prevY + ' року')));
       stBox.replaceChildren(box, lg, el('p', { class: 'pmw-note' }, 'Першоджерело: ', el('a', { href: obStateUrl(y), target: '_blank', rel: 'noopener' }, 'звіт Казначейства про виконання держбюджету за програмами, ' + y + ' (CSV, «Відкритий бюджет»)'), '.'));
     }
 
@@ -690,7 +690,7 @@
           if (p > 0) { const ch = (v / p - 1) * 100; k.append(el('i', { class: ch >= 0 ? 'pmw-up' : 'pmw-down' }, ' ' + fmtPct(ch) + (L < 12 ? ' до того ж періоду' : ''))); }
         }
         const yd = b.years[y];
-        if (yd && yd.plan > 0 && L < 12) k.append(el('span', null, 'План на рік: ' + fmtMoney(yd.plan)));
+        if (yd && yd.plan > 0 && L < 12) k.append(el('span', null, 'Річний план зі змінами: ' + fmtMoney(yd.plan)));
         kpis.append(k);
       });
       budgetBox.append(kpis);

@@ -1,0 +1,44 @@
+name: Prozorro — коди ЄДРПОУ замовників (не частіше 1 запиту/с)
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Оновлення даних і розгортання budgets.promedia.report"]
+    types: [completed]
+concurrency:
+  group: prozorro-buyers
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  buyers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Кеш кодів замовників
+        uses: actions/cache/restore@v4
+        with:
+          path: collector/.cache/prozorro/buyers.json
+          key: prozorro-buyers-${{ github.run_id }}
+          restore-keys: prozorro-buyers-
+      - name: Доповнити коди
+        working-directory: collector
+        run: python prozorro_buyers.py --data ../widget/data --max 9000
+      - name: Зберегти кеш
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: collector/.cache/prozorro/buyers.json
+          key: prozorro-buyers-${{ github.run_id }}
+      - name: Записати
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add widget/data/prozorro.json
+          if git diff --cached --quiet; then echo "Без змін"; exit 0; fi
+          git commit -m "Prozorro: коди ЄДРПОУ замовників $(date -u +%Y-%m-%d)"
+          git pull --rebase origin main
+          git push origin HEAD:main
